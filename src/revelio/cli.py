@@ -133,7 +133,7 @@ def help_cmd(
 
     rows = [
         ("revelio init", "Initialize ~/.revelio/okf (OKF v0.3 bundle) and index.sqlite"),
-        ("revelio install", "Install SKILL.md & inject safe marker blocks into global + scanned AGENTS.md files"),
+        ("revelio install", "Install global SKILL.md/rules (and optionally inject into --scan project AGENTS.md files)"),
         ("revelio start", "Start a named session and set it active for the current workspace"),
         ("revelio log", "Record a turn summary, outcome, why, concepts, and decisions (--stdin JSON or flags)"),
         ("revelio decide", "Record or supersede a standalone architectural/product decision"),
@@ -188,7 +188,7 @@ def init_cmd(
 def install_cmd(
     scan: Annotated[
         list[Path] | None,
-        typer.Option("--scan", help="Directory to recursively scan for AGENTS.md files (repeatable)."),
+        typer.Option("--scan", help="Optional directory to recursively scan for project AGENTS.md files (repeatable; global-only if omitted)."),
     ] = None,
     targets: Annotated[
         str,

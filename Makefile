@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 
 UV ?= uv
-SCAN_DIRS ?= $(HOME)/workspace
+SCAN_DIRS ?=
 PORT ?= 7383
 HOST ?= 127.0.0.1
 EDITABLE ?= 0
@@ -28,7 +28,7 @@ help: ## Show available Make targets
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 	@echo ""
 	@echo "  Variables:"
-	@echo "    SCAN_DIRS=\"$(HOME)/workspace\"  Directories to scan for AGENTS.md files"
+	@echo "    SCAN_DIRS=\"\"                    Optional dirs to scan for project AGENTS.md files (default: global-only)"
 	@echo "    DRY_RUN=1                       Preview skill/AGENTS.md changes without writing"
 	@echo "    ALL_AGENTS=1                    Install skills for all supported agent tools"
 	@echo "    EDITABLE=1                      Install CLI in editable mode"

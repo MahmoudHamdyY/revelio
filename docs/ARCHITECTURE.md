@@ -155,7 +155,8 @@ Active `Decision` nodes receive a small `1.08×` boost so current architectural 
   - `~/.claude/skills/revelio/SKILL.md` (when `~/.claude` exists or `--all-agents`)
   - `~/.gemini/config/rules/revelio.md` (Antigravity `always_on` rule when `~/.gemini` exists or `--all-agents`)
 - **Managed Instruction Blocks** (non-destructive marker injection):
-  - Updates global files (`~/.gemini/AGENTS.md` / `GEMINI.md`, `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) and recursively scanned project files under `--scan <dir>` (skipping `.git`, `node_modules`, `.venv`, `Library`, `dist`, `build`, etc.).
+  - Updates global files (`~/.gemini/AGENTS.md` / `GEMINI.md`, `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) by default so project Git repos remain untouched.
+  - Optionally scans project folders when explicitly requested via `--scan <dir>` / `SCAN_DIRS="..."` (skipping `.git`, `node_modules`, `.venv`, `Library`, `dist`, `build`, etc.).
   - Wraps injected text in `<!-- BEGIN REVELIO:v1 -->` ... `<!-- END REVELIO:v1 -->` so re-running `revelio install` is idempotent and `revelio install --uninstall` cleanly strips only Revelio's block.
   - Records all managed paths in `~/.revelio/installed_targets.json` for auditability (`revelio status`) and clean removal.
 

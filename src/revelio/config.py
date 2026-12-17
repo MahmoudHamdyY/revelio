@@ -22,7 +22,7 @@ class RevelioConfig(BaseModel):
     home_dir: Path = Field(default_factory=lambda: Path.home() / ".revelio")
     embedding_model: str = DEFAULT_EMBEDDING_MODEL
     embedding_dim: int = DEFAULT_EMBEDDING_DIM
-    scan_roots: list[str] = Field(default_factory=lambda: [str(Path.home() / "workspace")])
+    scan_roots: list[str] = Field(default_factory=list)
     browse_host: str = DEFAULT_BROWSE_HOST
     browse_port: int = DEFAULT_BROWSE_PORT
     default_agent: str = "agent"

@@ -30,23 +30,33 @@ AI coding agents lose context between sessions—and bloat their context window 
 
 ### Install in one command
 
+By default, `make install` installs **globally only** (`~/.agents/skills/revelio/SKILL.md`, `~/.gemini/`, `~/.claude/`, `~/.codex/`) so your project Git repositories stay completely untouched.
+
 ```bash
 git clone <your-repo-url> revelio
 cd revelio
 
-# Preview which global & workspace AGENTS.md / skill files will be touched:
+# Preview which global agent skill/config files will be created or updated:
 make install-cli
 make install-skills DRY_RUN=1
 
-# Full install: global CLI + ~/.revelio init + agent skills & AGENTS.md blocks
+# Full install: global CLI + ~/.revelio init + global agent skills & rules
 make install
 ```
 
-Customize which directories get scanned for `AGENTS.md` / `CLAUDE.md` / `GEMINI.md`:
+#### Optional: Inject into specific project folders (`SCAN_DIRS` / `--scan`)
+
+Most modern agents (Antigravity, Claude Code, Codex) already load global rules automatically for every repo. However, if you use a workspace-only agent/IDE that ignores global configs, you can **optionally** scan specific folders to inject Revelio into existing `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` files:
 
 ```bash
+# Preview project-folder injection first
+make install-skills SCAN_DIRS="$HOME/workspace $HOME/projects" DRY_RUN=1
+
+# Apply with project scanning enabled
 make install SCAN_DIRS="$HOME/workspace $HOME/projects"
 ```
+
+> **Note on Git repos:** Scanning project folders modifies existing tracked `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` files inside those repos, which will appear in `git status`. Stick with the default **global-only** install if you work in shared or public repositories where teammates don't use Revelio.
 
 Verify installation:
 
@@ -65,7 +75,7 @@ Run `revelio help` for the built-in cheatsheet, or `revelio help <command>` for 
 | :--- | :--- |
 | `revelio help [cmd]` | Quickstart cheatsheet or detailed help for any subcommand |
 | `revelio init` | Initialize `~/.revelio/okf/` (OKF v0.3) and `index.sqlite` |
-| `revelio install` | Install `SKILL.md` and inject safe marker blocks into global & scanned `AGENTS.md` files |
+| `revelio install` | Install global `SKILL.md` / rules (and optionally inject into `--scan` project `AGENTS.md` files) |
 | `revelio start` | Start a named session and set it active for the current workspace |
 | `revelio log` | Store a turn summary, outcome, why, files, concepts, and decisions (`--stdin` JSON or flags) |
 | `revelio decide` | Record or supersede a standalone `Decision` |
@@ -133,7 +143,8 @@ revelio browse
 
 ## Safe `AGENTS.md` Injection & Clean Uninstall
 
-Revelio **never** overwrites your existing `AGENTS.md`, `CLAUDE.md`, or `GEMINI.md` files. It only inserts or updates a compact instruction block strictly bounded by:
+- **Global-only by default:** `make install` and `revelio install` only touch user-level agent directories unless you explicitly pass `SCAN_DIRS="..."` or `--scan <dir>`.
+- **Non-destructive marker blocks:** Revelio **never** overwrites your existing `AGENTS.md`, `CLAUDE.md`, or `GEMINI.md` files. It only inserts or updates a compact instruction block strictly bounded by:
 
 ```markdown
 <!-- BEGIN REVELIO:v1 -->
@@ -144,7 +155,10 @@ Revelio **never** overwrites your existing `AGENTS.md`, `CLAUDE.md`, or `GEMINI.
 To preview or cleanly revert everything:
 
 ```bash
-# Preview changes without modifying disk
+# Preview global-only install
+revelio install --dry-run
+
+# Or preview optional project-folder scan without modifying disk
 revelio install --scan ~/workspace --dry-run
 
 # Remove all Revelio skills, rules, and marker blocks (leaving your content untouched)
