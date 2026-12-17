@@ -155,10 +155,11 @@ Active `Decision` nodes receive a small `1.08×` boost so current architectural 
 
 - **Global Skills & Rules** (Revelio-owned files):
   - `~/.agents/skills/revelio/SKILL.md` (universal `.agents` standard)
-  - `~/.claude/skills/revelio/SKILL.md` (when `~/.claude` exists or `--all-agents`)
-  - `~/.gemini/config/rules/revelio.md` (Antigravity `always_on` rule when `~/.gemini` exists or `--all-agents`)
+  - `~/.factory/skills/revelio/SKILL.md` (Factory Droid CLI, when `~/.factory` / `droid` exists, `--agent factory`, or `--all-agents`)
+  - `~/.claude/skills/revelio/SKILL.md` (Claude Code, when `~/.claude` / `claude` exists, `--agent claude`, or `--all-agents`)
+  - `~/.gemini/config/rules/revelio.md` (Antigravity `always_on` rule when `~/.gemini` exists, `--agent gemini`, or `--all-agents`)
 - **Managed Instruction Blocks** (non-destructive marker injection):
-  - Updates global files (`~/.gemini/AGENTS.md` / `GEMINI.md`, `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) by default so project Git repos remain untouched.
+  - Updates global files (`~/.factory/AGENTS.md`, `~/.claude/CLAUDE.md`, `~/.gemini/AGENTS.md` / `GEMINI.md`, `~/.codex/AGENTS.md`) by default so project Git repos remain untouched.
   - Optionally scans project folders when explicitly requested via `--scan <dir>` / `SCAN_DIRS="..."` (skipping `.git`, `node_modules`, `.venv`, `Library`, `dist`, `build`, etc.).
   - Wraps injected text in `<!-- BEGIN REVELIO:v1 -->` ... `<!-- END REVELIO:v1 -->` so re-running `revelio install` is idempotent and `revelio install --uninstall` cleanly strips only Revelio's block.
   - Records all managed paths in `~/.revelio/installed_targets.json` for auditability (`revelio status`) and clean removal.

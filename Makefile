@@ -3,6 +3,7 @@
 UV ?= uv
 PYTHON ?= 3.14.6
 SCAN_DIRS ?=
+AGENTS ?=
 PORT ?= 7383
 HOST ?= 127.0.0.1
 EDITABLE ?= 0
@@ -18,6 +19,7 @@ ifeq ($(ALL_AGENTS),1)
 endif
 
 SCAN_FLAGS := $(foreach dir,$(SCAN_DIRS),--scan "$(dir)")
+AGENT_FLAGS := $(foreach a,$(AGENTS),--agent "$(a)")
 
 .PHONY: help install install-cli install-skills uninstall-skills uninstall dev test lint format browse reindex validate status clean
 
@@ -29,9 +31,10 @@ help: ## Show available Make targets
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 	@echo ""
 	@echo "  Variables:"
+	@echo "    AGENTS=\"\"                       Optional agent filter: factory, claude, gemini, codex (default: auto-detect)"
 	@echo "    SCAN_DIRS=\"\"                    Optional dirs to scan for project AGENTS.md files (default: global-only)"
 	@echo "    DRY_RUN=1                       Preview skill/AGENTS.md changes without writing"
-	@echo "    ALL_AGENTS=1                    Install skills for all supported agent tools"
+	@echo "    ALL_AGENTS=1                    Install skills/rules for all supported agents (Factory Droid, Claude Code, Gemini, Codex)"
 	@echo "    EDITABLE=1                      Install CLI in editable mode"
 	@echo "    PORT=7383                       Port for 'make browse'"
 	@echo ""
@@ -51,7 +54,7 @@ init-home: ## Initialize ~/.revelio OKF bundle and local SQLite index
 	revelio init
 
 install-skills: ## Install Revelio SKILL.md and inject instructions into global & scanned AGENTS.md files
-	revelio install $(SCAN_FLAGS) $(INSTALL_FLAGS)
+	revelio install $(AGENT_FLAGS) $(SCAN_FLAGS) $(INSTALL_FLAGS)
 
 uninstall-skills: ## Cleanly remove Revelio skill files and AGENTS.md marker blocks
 	revelio install --uninstall $(INSTALL_FLAGS)

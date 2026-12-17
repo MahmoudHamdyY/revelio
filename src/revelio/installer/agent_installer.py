@@ -5,11 +5,24 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 from dataclasses import dataclass, field
 from importlib.resources import files as pkg_files
 from pathlib import Path
 
 from revelio.config import RevelioConfig
+
+SUPPORTED_AGENTS = ("factory", "claude", "gemini", "codex")
+_AGENT_ALIASES = {
+    "factory": "factory",
+    "droid": "factory",
+    "factory-droid": "factory",
+    "claude": "claude",
+    "claude-code": "claude",
+    "gemini": "gemini",
+    "antigravity": "gemini",
+    "codex": "codex",
+}
 
 BEGIN_MARKER = "<!-- BEGIN REVELIO:v1 -->"
 END_MARKER = "<!-- END REVELIO:v1 -->"
@@ -211,18 +224,49 @@ def _save_manifest(config: RevelioConfig, owned_files: set[str], managed_blocks:
     )
 
 
+def normalize_agent_names(agents: list[str] | None) -> set[str]:
+    """Normalize agent CLI names and aliases (e.g. 'droid' -> 'factory')."""
+    if not agents:
+        return set()
+    resolved: set[str] = set()
+    for raw in agents:
+        for piece in raw.split(","):
+            key = piece.strip().lower()
+            if not key:
+                continue
+            if key not in _AGENT_ALIASES:
+                valid = ", ".join(SUPPORTED_AGENTS)
+                raise ValueError(f"Unknown agent '{piece}'. Supported agents: {valid}")
+            resolved.add(_AGENT_ALIASES[key])
+    return resolved
+
+
 def install_revelio(
     config: RevelioConfig,
     *,
     user_home: Path | None = None,
     scan_roots: list[Path] | None = None,
     target_filenames: tuple[str, ...] = DEFAULT_TARGET_FILENAMES,
+    agents: list[str] | None = None,
     all_agents: bool = False,
     dry_run: bool = False,
+    detect_binaries: bool = True,
 ) -> InstallReport:
     """Install Revelio SKILL.md, global rules, and managed AGENTS.md blocks."""
     home = (user_home or Path.home()).expanduser().resolve()
     report = InstallReport(dry_run=dry_run)
+    explicit_agents = normalize_agent_names(agents)
+
+    def _wants(agent_key: str, config_dir: Path, binary_name: str | None = None) -> bool:
+        if all_agents or agent_key in explicit_agents:
+            return True
+        if explicit_agents:
+            return False
+        if config_dir.exists():
+            return True
+        if detect_binaries and binary_name and shutil.which(binary_name):
+            return True
+        return False
 
     skill_md = _load_template("SKILL.md")
     agents_block = _load_template("agents_block.md")
@@ -232,14 +276,31 @@ def install_revelio(
     owned_files = set(manifest["owned_files"])
     managed_blocks = set(manifest["managed_blocks"])
 
-    # 1. Universal .agents skill (always installed)
+    # 1. Universal .agents skill (always installed — read by Antigravity, Factory Droid, etc.)
     universal_skill = home / ".agents" / "skills" / "revelio" / "SKILL.md"
     _write_owned_file(universal_skill, skill_md, "skill", report, dry_run)
     owned_files.add(str(universal_skill))
 
-    # 2. Claude Code skill & CLAUDE.md
+    # 2. Factory Droid CLI (~/.factory/skills/revelio/SKILL.md + ~/.factory/AGENTS.md)
+    factory_dir = home / ".factory"
+    if _wants("factory", factory_dir, "droid"):
+        factory_skill = factory_dir / "skills" / "revelio" / "SKILL.md"
+        _write_owned_file(factory_skill, skill_md, "skill", report, dry_run)
+        owned_files.add(str(factory_skill))
+
+        factory_agents = factory_dir / "AGENTS.md"
+        if _upsert_agents_file(
+            factory_agents,
+            agents_block,
+            report,
+            dry_run,
+            create_if_missing=True,
+        ):
+            managed_blocks.add(str(factory_agents))
+
+    # 3. Claude Code (~/.claude/skills/revelio/SKILL.md + ~/.claude/CLAUDE.md)
     claude_dir = home / ".claude"
-    if all_agents or claude_dir.exists():
+    if _wants("claude", claude_dir, "claude"):
         claude_skill = claude_dir / "skills" / "revelio" / "SKILL.md"
         _write_owned_file(claude_skill, skill_md, "skill", report, dry_run)
         owned_files.add(str(claude_skill))
@@ -254,9 +315,9 @@ def install_revelio(
         ):
             managed_blocks.add(str(claude_md))
 
-    # 3. Gemini / Antigravity global rule & instruction files
+    # 4. Gemini / Antigravity global rule & instruction files
     gemini_dir = home / ".gemini"
-    if all_agents or gemini_dir.exists():
+    if _wants("gemini", gemini_dir, None):
         ag_rule = gemini_dir / "config" / "rules" / "revelio.md"
         _write_owned_file(ag_rule, antigravity_rule, "rule", report, dry_run)
         owned_files.add(str(ag_rule))
@@ -275,9 +336,9 @@ def install_revelio(
         ):
             managed_blocks.add(str(gemini_agents))
 
-    # 4. Codex global AGENTS.md
+    # 5. Codex global AGENTS.md
     codex_dir = home / ".codex"
-    if all_agents or codex_dir.exists():
+    if _wants("codex", codex_dir, "codex"):
         codex_agents = codex_dir / "AGENTS.md"
         if _upsert_agents_file(
             codex_agents,
@@ -288,7 +349,7 @@ def install_revelio(
         ):
             managed_blocks.add(str(codex_agents))
 
-    # 5. Scan configured project roots for existing AGENTS.md / CLAUDE.md / GEMINI.md
+    # 6. Scan configured project roots for existing AGENTS.md / CLAUDE.md / GEMINI.md
     roots = scan_roots if scan_roots is not None else [Path(r) for r in config.scan_roots]
     discovered = discover_agent_files(roots, target_filenames=target_filenames)
     for fpath in discovered:
@@ -320,6 +381,7 @@ def uninstall_revelio(
 
     owned_candidates = {Path(p) for p in manifest["owned_files"]} | {
         home / ".agents" / "skills" / "revelio" / "SKILL.md",
+        home / ".factory" / "skills" / "revelio" / "SKILL.md",
         home / ".claude" / "skills" / "revelio" / "SKILL.md",
         home / ".gemini" / "config" / "rules" / "revelio.md",
     }
@@ -339,7 +401,13 @@ def uninstall_revelio(
             except OSError:
                 pass
 
-    block_candidates = {Path(p) for p in manifest["managed_blocks"]}
+    block_candidates = {Path(p) for p in manifest["managed_blocks"]} | {
+        home / ".factory" / "AGENTS.md",
+        home / ".claude" / "CLAUDE.md",
+        home / ".gemini" / "AGENTS.md",
+        home / ".gemini" / "GEMINI.md",
+        home / ".codex" / "AGENTS.md",
+    }
     if extra_scan_roots:
         block_candidates.update(discover_agent_files(extra_scan_roots))
 

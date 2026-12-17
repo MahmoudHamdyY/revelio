@@ -206,9 +206,17 @@ def install_cmd(
         str,
         typer.Option("--targets", help="Comma-separated filenames to update when scanning."),
     ] = ",".join(DEFAULT_TARGET_FILENAMES),
+    agent: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--agent",
+            "-a",
+            help="Target specific agent(s): factory (or droid), claude, gemini, codex (repeatable; auto-detects installed agents if omitted).",
+        ),
+    ] = None,
     all_agents: Annotated[
         bool,
-        typer.Option("--all-agents", help="Install global skills/rules for all supported agent tools."),
+        typer.Option("--all-agents", help="Install global skills/rules for all supported agents (Factory Droid, Claude Code, Antigravity/Gemini, Codex)."),
     ] = False,
     dry_run: Annotated[
         bool,
@@ -231,13 +239,18 @@ def install_cmd(
         title = "Revelio Uninstall Preview (Dry Run)" if dry_run else "Revelio Uninstalled"
     else:
         target_tuple = tuple(t.strip() for t in targets.split(",") if t.strip())
-        report = install_revelio(
-            cfg,
-            scan_roots=scan,
-            target_filenames=target_tuple or DEFAULT_TARGET_FILENAMES,
-            all_agents=all_agents,
-            dry_run=dry_run,
-        )
+        try:
+            report = install_revelio(
+                cfg,
+                scan_roots=scan,
+                target_filenames=target_tuple or DEFAULT_TARGET_FILENAMES,
+                agents=agent,
+                all_agents=all_agents,
+                dry_run=dry_run,
+            )
+        except ValueError as exc:
+            err_console.print(f"[red]Error:[/red] {exc}")
+            raise typer.Exit(1) from exc
         title = "Revelio Install Preview (Dry Run)" if dry_run else "Revelio Installed"
 
     table = Table(title=title, show_header=True, header_style="bold cyan")

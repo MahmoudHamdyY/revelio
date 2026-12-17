@@ -24,7 +24,7 @@ AI coding agents lose context between sessions—and burn huge amounts of contex
 1. **Saves massive agent context tokens (smaller, sharper prompts):** Instead of dragging 30k–100k tokens of old chat transcripts and tool output through every turn—or re-explaining your architecture from scratch in every new chat—agents pull only the **~200–500 tokens** of distilled decisions, outcomes, and *why* relevant to the current step via `revelio recall --compact --max-tokens 500`.
 2. **Captures the _why_, not just the _what_:** Git shows *what* code changed; Revelio remembers *why* that option won, what alternatives were rejected, and when an earlier decision was `SUPERSEDED`.
 3. **Zero extra LLM cost or API keys:** Revelio reuses the running agent's own reasoning (via a tiny ~150-token rule + on-demand `SKILL.md`) and generates embeddings locally on CPU via ONNX (`fastembed: BAAI/bge-small-en-v1.5`).
-4. **Shared memory across every agent you use:** Start a design in Antigravity, continue implementing in Claude Code or Codex, and every agent reads and writes the same local `~/.revelio/` knowledge graph.
+4. **Shared memory across every agent you use:** Start a design in **Factory Droid CLI**, continue in **Claude Code**, **Antigravity**, or **Codex**, and every agent reads and writes the same local `~/.revelio/` knowledge graph.
 5. **Human-readable & Git-portable (OKF v0.3):** Nothing is trapped in a proprietary database. Every session, turn, decision, and concept is a plain Markdown + YAML file in `~/.revelio/okf/`, and `index.sqlite` is 100% rebuildable via `revelio reindex`.
 6. **Clean by default:** Global-only installation leaves your project Git repositories untouched unless you explicitly opt in to `--scan`.
 7. **Visual localhost explorer (`revelio browse`):** Explore your entire thought & decision graph, filter active vs. superseded decisions, and run instant keyword or semantic searches—completely offline.
@@ -82,7 +82,7 @@ flowchart LR
 
 ### Install in one command
 
-By default, `make install` installs **globally only** (`~/.agents/skills/revelio/SKILL.md`, `~/.gemini/`, `~/.claude/`, `~/.codex/`) so your project Git repositories stay completely untouched.
+By default, `make install` installs **globally only**—automatically detecting installed agents on your machine (**Factory Droid CLI**, **Claude Code**, **Antigravity / Gemini CLI**, **Codex CLI**, plus universal `~/.agents/skills/`)—so your project Git repositories stay completely untouched.
 
 ```bash
 git clone <your-repo-url> revelio
@@ -96,9 +96,27 @@ make install-skills DRY_RUN=1
 make install
 ```
 
+#### Targeting specific agents (e.g. Factory Droid + Claude Code on a work laptop)
+
+```bash
+# Install specifically for Factory Droid CLI and Claude Code (even before ~/.factory or ~/.claude exist)
+make install AGENTS="factory claude"
+
+# Or install for every supported agent at once
+make install ALL_AGENTS=1
+```
+
+| Agent | Auto-Detection | Installed Global Skill / Rule | Installed Global Instructions |
+| :--- | :--- | :--- | :--- |
+| **Factory Droid CLI** (`droid`) | `~/.factory` or `droid` on `PATH` | `~/.factory/skills/revelio/SKILL.md` | `~/.factory/AGENTS.md` |
+| **Claude Code** (`claude`) | `~/.claude` or `claude` on `PATH` | `~/.claude/skills/revelio/SKILL.md` | `~/.claude/CLAUDE.md` |
+| **Antigravity / Gemini CLI** | `~/.gemini` | `~/.gemini/config/rules/revelio.md` | `~/.gemini/AGENTS.md` / `GEMINI.md` |
+| **Codex CLI** (`codex`) | `~/.codex` or `codex` on `PATH` | `~/.agents/skills/revelio/SKILL.md` | `~/.codex/AGENTS.md` |
+| **Universal `.agents` spec** | Always installed | `~/.agents/skills/revelio/SKILL.md` | — |
+
 #### Optional: Inject into specific project folders (`SCAN_DIRS` / `--scan`)
 
-Most modern agents (Antigravity, Claude Code, Codex) already load global rules automatically for every repo. However, if you use a workspace-only agent/IDE that ignores global configs, you can **optionally** scan specific folders to inject Revelio into existing `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` files:
+Most modern agents (Factory Droid, Claude Code, Antigravity, Codex) already load global rules automatically for every repo. However, if you use a workspace-only agent/IDE that ignores global configs, you can **optionally** scan specific folders to inject Revelio into existing `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` files:
 
 ```bash
 # Preview project-folder injection first
