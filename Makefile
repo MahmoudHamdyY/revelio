@@ -1,6 +1,7 @@
 .DEFAULT_GOAL := help
 
 UV ?= uv
+PYTHON ?= 3.14.6
 SCAN_DIRS ?=
 PORT ?= 7383
 HOST ?= 127.0.0.1
@@ -41,9 +42,9 @@ install: install-cli init-home install-skills ## Install CLI globally, initializ
 
 install-cli: ## Install the 'revelio' CLI binary globally via uv
 ifeq ($(EDITABLE),1)
-	$(UV) tool install --force --editable .
+	$(UV) tool install --python $(PYTHON) --force --editable .
 else
-	$(UV) tool install --force .
+	$(UV) tool install --python $(PYTHON) --force .
 endif
 
 init-home: ## Initialize ~/.revelio OKF bundle and local SQLite index

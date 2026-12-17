@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "The Revealing Charm for AI agents — local-first OKF v0.3 knowledge graph, vector/FTS5 memory recall, automatic AGENTS.md/skill installer, and localhost visual explorer."
 readme = "README.md"
 license = { text = "MIT" }
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 authors = [
     { name = "Mahmoud Hamdy" },
 ]
@@ -28,28 +28,26 @@ classifiers = [
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.12",
-    "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Topic :: Software Development :: Libraries",
 ]
 dependencies = [
-    "typer>=0.12.0",
-    "rich>=13.7.0",
-    "pydantic>=2.7.0",
-    "pyyaml>=6.0.1",
-    "fastapi>=0.115.0",
-    "uvicorn>=0.30.0",
-    "numpy>=1.26.0",
-    "sqlite-vec>=0.1.6",
-    "fastembed>=0.4.0",
+    "typer>=0.29.4",
+    "rich>=15.0.0",
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.5",
+    "fastapi>=0.168.1",
+    "uvicorn>=0.58.0",
+    "numpy>=2.5.5",
+    "sqlite-vec>=0.1.9",
+    "fastembed>=0.10.0",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=8.0.0",
-    "httpx>=0.27.0",
-    "ruff>=0.6.0",
+    "pytest>=9.2.0",
+    "httpx>=0.29.0",
+    "ruff>=0.17.7",
 ]
 
 [project.scripts]
@@ -64,7 +62,7 @@ addopts = "-ra"
 
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+target-version = "py314"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

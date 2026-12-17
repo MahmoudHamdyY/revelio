@@ -3,7 +3,7 @@
 > **The Revealing Charm for AI Agent Memory.**  
 > Local-first **Open Knowledge Format (OKF v0.3)** knowledge graph, hybrid vector + FTS5 recall, automatic `SKILL.md` / `AGENTS.md` injection, and a localhost visual explorer.
 
-[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/)
+[![Python 3.14+](https://img.shields.io/badge/python-3.14%2B-blue.svg)](https://www.python.org/)
 [![OKF v0.3](https://img.shields.io/badge/format-OKF%20v0.3-emerald.svg)](https://openknowledgeformat.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](./LICENSE)
 
@@ -25,7 +25,7 @@ AI coding agents lose context between sessions—and bloat their context window 
 ## Quickstart
 
 ### Prerequisites
-- Python **3.12+**
+- Python **3.14+** (automatically managed by `uv` via `.python-version`)
 - [`uv`](https://docs.astral.sh/uv/) and `make`
 
 ### Install in one command
