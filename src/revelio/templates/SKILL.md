@@ -13,26 +13,31 @@ description: >-
 
 ---
 
-## Core Memory Loop (Required)
+## Core Memory Loop (External Working Memory — Save Context Tokens)
 
-### 1. Orient & Recall (Before / While Thinking)
-Whenever you begin a session, switch topics, revisit a file/module, or need prior rationale:
+Treat `revelio` as your **external working memory** so you do **not** keep long conversation history, old debugging trails, or repeated explanations sitting in your active context window:
+- **Offload** distilled outcomes, decisions, and *why* after each meaningful step (`revelio log`).
+- **Query on demand** (`revelio recall` / `revelio context`) whenever you need earlier context from the **same** conversation (e.g., after compaction or a topic switch) or from **other** sessions.
+- **Stay lean:** Always use `--compact --max-tokens` first and only call `revelio show <id>` on the 1–2 nodes where full details are genuinely needed.
+
+### 1. Orient & Recall (Query On Demand Instead of Holding History in Context)
+Whenever you begin a session, recover from context compaction, switch topics, revisit a file/module, or need prior rationale, query `revelio` instead of scanning long chat logs or re-reading files blindly:
 
 ```bash
-# Quick briefing for the current workspace (active decisions + recent turns)
-revelio context --compact
+# Quick briefing for the current workspace (capped at ~400 tokens)
+revelio context --compact --max-tokens 400
 
-# Hybrid semantic + keyword search with 1-hop graph context
-revelio recall "<topic, bug, decision, or question>" --compact --hops 1
+# Hybrid semantic + keyword search with 1-hop graph context (capped at ~500 tokens)
+revelio recall "<topic, bug, decision, or question>" --compact --limit 5 --max-tokens 500
 
 # Filter by Decisions only (great for checking architectural rules)
-revelio recall "<topic>" --type Decision --compact
+revelio recall "<topic>" --type Decision --compact --max-tokens 400
 
-# Inspect a specific node and its incoming/outgoing graph links
+# Progressive drill-down: only inspect a full node when a compact hit isn't enough
 revelio show <node-id>
 ```
 
-Use `--compact` or `--json` to keep retrieved context concise and token-efficient.
+**Always pass `--compact` (with `--max-tokens`) when recalling** so output stays ANSI-free, concise, and strictly within a tiny token budget. Only call `revelio show <id>` on the 1–2 specific nodes you truly need in full.
 
 ### 2. Summarize & Log (After Each Meaningful Turn)
 After completing a user request, design discussion, debugging step, or code change, use **your own reasoning** to distill what happened and **why** that outcome came about, then store it via JSON stdin:
@@ -86,4 +91,4 @@ revelio decide \
 2. **Use consistent kebab-case `concepts`:** Reusing concept names like `authentication`, `okf-format`, `deployment`, or `payment-api` links separate conversations into one cross-session graph.
 3. **Keep entries crisp:** 1–3 sentences per field. Do not paste full transcripts or raw file dumps.
 4. **Never store secrets:** Never write API keys, passwords, bearer tokens, or private credentials into `revelio`.
-5. **Leverage recall instead of bloating context:** When a conversation grows long, rely on `revelio recall` and `revelio context` to fetch exact historical facts on demand.
+5. **Offload early so context stays small:** Log completed milestones promptly so neither you nor the user need to keep long chat transcripts in context—you can safely compact or start a fresh chat and retrieve exact history on demand via `revelio recall` / `revelio context`.

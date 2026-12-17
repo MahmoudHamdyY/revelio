@@ -57,6 +57,18 @@ def _resolve_workspace(workspace: str | None) -> str:
     return str(Path.cwd().resolve())
 
 
+def _estimate_tokens(text: str) -> int:
+    """Fast character-based token estimate (~4 chars/token) for budget enforcement."""
+    return max(1, (len(text) + 3) // 4)
+
+
+def _clip(text: str, max_chars: int) -> str:
+    clean = " ".join(text.split())
+    if len(clean) <= max_chars:
+        return clean
+    return clean[: max_chars - 1].rstrip() + "…"
+
+
 def _parse_node_types(types: list[str] | None) -> list[NodeType] | None:
     if not types:
         return None
@@ -426,7 +438,8 @@ def recall_cmd(
     since: Annotated[str | None, typer.Option("--since", help="Filter nodes created on/after ISO date (YYYY-MM-DD).")] = None,
     limit: Annotated[int, typer.Option("--limit", "-n", help="Max results to return.")] = 8,
     hops: Annotated[int, typer.Option("--hops", help="Graph neighbor expansion depth (0 or 1).")] = 1,
-    compact: Annotated[bool, typer.Option("--compact", help="Compact token-efficient output designed for agent context.")] = False,
+    compact: Annotated[bool, typer.Option("--compact", help="Compact, ANSI-free, token-budgeted output designed for agent context.")] = False,
+    max_tokens: Annotated[int, typer.Option("--max-tokens", help="Approximate token cap for --compact output (0 = unlimited).")] = 600,
     as_json: Annotated[bool, typer.Option("--json", help="Emit JSON output.")] = False,
     home: Annotated[Path | None, typer.Option("--home", help="Override Revelio home directory.")] = None,
 ) -> None:
@@ -451,24 +464,41 @@ def recall_cmd(
         return
 
     if not results:
-        console.print(f"[dim]No memories found matching '{query}'.[/dim]")
+        if compact:
+            typer.echo(f"No memories found matching '{query}'.")
+        else:
+            console.print(f"[dim]No memories found matching '{query}'.[/dim]")
         return
 
     if compact:
+        used_tokens = 0
+        emitted = 0
         for idx, res in enumerate(results, start=1):
             n = res.node
-            line = f"{idx}. [{n.type.value}|{n.status}] {n.id} — {n.title}"
-            console.print(line)
+            block_lines = [f"{idx}. [{n.type.value}|{n.status}] {n.id} — {_clip(n.title, 110)}"]
             if n.description:
-                console.print(f"   Summary: {n.description}")
+                block_lines.append(f"   Summary: {_clip(n.description, 180)}")
             why = n.extra.get("why") or n.extra.get("rationale")
             if why:
-                console.print(f"   Why: {why}")
+                block_lines.append(f"   Why: {_clip(str(why), 180)}")
             if res.neighbors:
                 links_str = ", ".join(
-                    f"{nb['relation']}->{nb['id']}({nb['title'][:30]})" for nb in res.neighbors[:4]
+                    f"{nb['relation']}->{nb['id']}({_clip(nb['title'], 28)})"
+                    for nb in res.neighbors[:3]
                 )
-                console.print(f"   Links: {links_str}")
+                block_lines.append(f"   Links: {links_str}")
+            block = "\n".join(block_lines)
+            block_tokens = _estimate_tokens(block)
+            if max_tokens > 0 and emitted > 0 and used_tokens + block_tokens > max_tokens:
+                remaining = len(results) - emitted
+                typer.echo(
+                    f"... (+{remaining} more omitted to stay within ~{max_tokens} tokens; "
+                    "use 'revelio show <id>' for full details)"
+                )
+                break
+            typer.echo(block)
+            used_tokens += block_tokens
+            emitted += 1
         return
 
     for idx, res in enumerate(results, start=1):
@@ -491,7 +521,8 @@ def context_cmd(
     workspace: Annotated[str | None, typer.Option("--workspace", "-w", help="Workspace path (defaults to cwd).")] = None,
     session: Annotated[str | None, typer.Option("--session", "-s", help="Specific session ID.")] = None,
     limit: Annotated[int, typer.Option("--limit", "-n", help="Items per section.")] = 6,
-    compact: Annotated[bool, typer.Option("--compact", help="Compact output for agent prompts.")] = False,
+    compact: Annotated[bool, typer.Option("--compact", help="Compact, ANSI-free, token-budgeted output for agent prompts.")] = False,
+    max_tokens: Annotated[int, typer.Option("--max-tokens", help="Approximate token cap for --compact output (0 = unlimited).")] = 500,
     as_json: Annotated[bool, typer.Option("--json", help="Emit JSON output.")] = False,
     home: Annotated[Path | None, typer.Option("--home", help="Override Revelio home directory.")] = None,
 ) -> None:
@@ -536,20 +567,35 @@ def context_cmd(
         return
 
     if compact:
-        console.print(f"Workspace: {ws} | Active Session: {active_session or 'none'}")
-        console.print("Active Decisions:")
-        for d in decisions:
-            why = d.extra.get("rationale") or d.description
-            console.print(f"  - {d.id}: {d.title} — {why}")
-        if not decisions:
-            console.print("  (none)")
-        console.print("Recent Turns:")
-        for t in turns:
-            console.print(f"  - {t.id} [{t.created_at}]: {t.title} — {t.description}")
-        if not turns:
-            console.print("  (none)")
+        lines: list[str] = [f"Workspace: {ws} | Active Session: {active_session or 'none'}"]
+        lines.append("Active Decisions:")
+        if decisions:
+            for d in decisions:
+                why = str(d.extra.get("rationale") or d.description)
+                lines.append(f"  - {d.id}: {_clip(d.title, 90)} — {_clip(why, 140)}")
+        else:
+            lines.append("  (none)")
+        lines.append("Recent Turns:")
+        if turns:
+            for t in turns:
+                lines.append(
+                    f"  - {t.id} [{t.created_at[:10]}]: {_clip(t.title, 80)} — {_clip(t.description, 120)}"
+                )
+        else:
+            lines.append("  (none)")
         if concepts:
-            console.print("Concepts: " + ", ".join(c.title for c in concepts))
+            lines.append("Concepts: " + ", ".join(c.title for c in concepts))
+
+        used_tokens = 0
+        for idx, line in enumerate(lines):
+            t_cost = _estimate_tokens(line)
+            if max_tokens > 0 and idx > 1 and used_tokens + t_cost > max_tokens:
+                typer.echo(
+                    f"... (trimmed at ~{max_tokens} tokens; use 'revelio recall' or 'revelio show <id>')"
+                )
+                break
+            typer.echo(line)
+            used_tokens += t_cost
         return
 
     console.print(f"[bold cyan]Context Briefing[/bold cyan] — [dim]{ws}[/dim]")

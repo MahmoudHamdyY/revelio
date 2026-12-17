@@ -9,16 +9,38 @@
 
 ---
 
-## Why Revelio?
+## Why This Is Nice
 
-AI coding agents lose context between sessions—and bloat their context window trying to keep long chat histories alive. Meanwhile, humans struggle to remember *why* a decision was made three weeks ago across ten different agent chats.
+AI coding agents lose context between sessions—and burn huge amounts of context tokens trying to keep long chat histories alive. Meanwhile, humans struggle to remember *why* a decision was made three weeks ago across ten different agent chats.
 
-**Revelio solves both problems locally, with zero external API keys:**
+**Revelio fixes both—locally, privately, and with zero API keys:**
 
-1. **Zero-extra-LLM summarization:** Revelio installs its skill and concise instructions directly into your agent configs (`~/.agents/skills/`, `~/.gemini/`, `~/.claude/`, `~/.codex/`, and your workspace `AGENTS.md` files). The agent you are already running summarizes each turn—capturing *what happened*, *the outcome*, *decisions*, and ***why***—and queries Revelio while thinking.
-2. **Open Knowledge Format (OKF v0.3) as source of truth:** Every session, turn, decision, and cross-session concept is stored as plain Markdown + YAML frontmatter under `~/.revelio/okf/`. It is 100% human-readable, Git-friendly, and portable.
-3. **Fast local Vector + Keyword Hybrid Search:** A derived SQLite index (`~/.revelio/index.sqlite`) combines `sqlite-vec` offline ONNX embeddings (`BAAI/bge-small-en-v1.5`) with SQLite FTS5 BM25 via Reciprocal Rank Fusion (RRF) and graph-neighborhood expansion.
-4. **Interactive Localhost Explorer (`revelio browse`):** Inspect your entire thought and decision graph, browse sessions chronologically, filter active vs. superseded decisions, and run instant keyword or semantic searches—completely offline.
+1. **Saves massive agent context tokens (smaller, sharper prompts):** Instead of dragging 30k–100k tokens of old chat transcripts and tool output through every turn—or re-explaining your architecture from scratch in every new chat—agents pull only the **~200–500 tokens** of distilled decisions, outcomes, and *why* relevant to the current step via `revelio recall --compact --max-tokens 500`.
+2. **Captures the _why_, not just the _what_:** Git shows *what* code changed; Revelio remembers *why* that option won, what alternatives were rejected, and when an earlier decision was `SUPERSEDED`.
+3. **Zero extra LLM cost or API keys:** Revelio reuses the running agent's own reasoning (via a tiny ~150-token rule + on-demand `SKILL.md`) and generates embeddings locally on CPU via ONNX (`fastembed: BAAI/bge-small-en-v1.5`).
+4. **Shared memory across every agent you use:** Start a design in Antigravity, continue implementing in Claude Code or Codex, and every agent reads and writes the same local `~/.revelio/` knowledge graph.
+5. **Human-readable & Git-portable (OKF v0.3):** Nothing is trapped in a proprietary database. Every session, turn, decision, and concept is a plain Markdown + YAML file in `~/.revelio/okf/`, and `index.sqlite` is 100% rebuildable via `revelio reindex`.
+6. **Clean by default:** Global-only installation leaves your project Git repositories untouched unless you explicitly opt in to `--scan`.
+7. **Visual localhost explorer (`revelio browse`):** Explore your entire thought & decision graph, filter active vs. superseded decisions, and run instant keyword or semantic searches—completely offline.
+
+---
+
+## How Revelio Saves Agent Context Tokens
+
+Long agent conversations waste context window budget (and degrade reasoning quality) when full historical turns, failed debugging attempts, and verbose tool logs stay pinned in context—or when a fresh session has to re-read dozens of files to rediscover past decisions.
+
+| Pattern | Typical Context Cost | What the Agent Gets |
+| :--- | :--- | :--- |
+| Carrying raw multi-hour chat history | **25,000 – 100,000+ tokens** | Noisy transcript, stale attempts, higher latency & cost |
+| Starting a fresh session with no memory | **0 tokens (then 10,000+ re-exploring)** | Re-asks settled questions, risks reversing past decisions |
+| **Revelio progressive retrieval** | **~150-token rule + ~300–500 tokens per recall** | Exact active decisions, *why* they were made, and linked graph nodes |
+
+**How Revelio keeps agent context windows lean:**
+- **External working memory (offload & query):** Agents offload distilled outcomes, decisions, and rationale to `revelio` after each step, then query `revelio` on demand instead of keeping large chat histories pinned in context.
+- **Tiny always-on footprint:** The injected `AGENTS.md` / rule block is ~160 tokens; the full `SKILL.md` loads progressively only when needed.
+- **ANSI-free `--compact` mode with hard `--max-tokens` caps:** Both `revelio recall --compact --max-tokens 500` and `revelio context --compact --max-tokens 400` strip terminal formatting, clip verbose fields cleanly, and stop emitting items once the token budget is reached.
+- **Two-stage progressive drill-down:** Agents skim compact 3-line hits first and only run `revelio show <id>` on the 1–2 nodes where full detail actually matters.
+- **Fearless compaction & fresh chats:** Because every decision and rationale is indexed in `revelio`, you can `/compact` or open a fresh session anytime and the agent pulls exact prior context in a single ~400-token query.
 
 ---
 

@@ -79,9 +79,10 @@ sequenceDiagram
     A-->>U: Delivers final response
 ```
 
-This solves two problems simultaneously:
-1. **Context-window efficiency:** Agents don't need to keep raw historical chat turns in memory; they pull only the relevant distilled facts and rationale on demand via `revelio recall --compact`.
-2. **Cross-session continuity:** Shared `Concept` nodes (`con-<slug>`) automatically stitch together turns and decisions made across separate sessions and days.
+This solves three problems simultaneously:
+1. **Context-token efficiency (hard-budgeted recall):** Instead of keeping 25k–100k+ tokens of raw chat transcripts in the LLM context window (or re-scanning files across new sessions), the always-on instruction block costs only ~150 tokens, and `revelio recall --compact --max-tokens 500` / `revelio context --compact --max-tokens 400` emit ANSI-free, strictly token-budgeted summaries. Agents drill into a full note with `revelio show <id>` only when needed.
+2. **Zero extra LLM cost & cross-agent memory:** Because the running agent summarizes turns using context it already holds, Revelio requires zero LLM API keys—and Antigravity, Claude Code, Codex, and other agents all share the exact same local OKF graph.
+3. **Cross-session continuity & rationale preservation:** Shared `Concept` nodes (`con-<slug>`) stitch together separate sessions, while `Decision` nodes and `SUPERSEDES` edges preserve *why* architectural choices were made and how they evolved.
 
 ---
 

@@ -81,14 +81,22 @@ def test_cli_end_to_end_workflow(tmp_path: Path, monkeypatch) -> None:
 
     res = runner.invoke(
         app,
-        ["recall", "duplicate stripe webhook", "--compact", "--home", str(home)],
+        ["recall", "duplicate stripe webhook", "--compact", "--max-tokens", "500", "--home", str(home)],
     )
     assert res.exit_code == 0
     assert "idempotency" in res.stdout.lower()
 
+    # Tight token budget truncates gracefully rather than overflowing agent context
+    tight = runner.invoke(
+        app,
+        ["recall", "duplicate stripe webhook", "--compact", "--max-tokens", "40", "--home", str(home)],
+    )
+    assert tight.exit_code == 0
+    assert "omitted to stay within ~40 tokens" in tight.stdout
+
     res = runner.invoke(
         app,
-        ["context", "--workspace", str(tmp_path), "--compact", "--home", str(home)],
+        ["context", "--workspace", str(tmp_path), "--compact", "--max-tokens", "400", "--home", str(home)],
     )
     assert res.exit_code == 0
     assert "Stripe" in res.stdout or "idempotency" in res.stdout.lower()
