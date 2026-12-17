@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Revelio — OKF Knowledge Graph Explorer</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-sigil" aria-hidden="true">✦</div>
+      <div>
+        <h1>Revelio</h1>
+        <p class="subtitle">OKF v0.3 Thought &amp; Decision Graph</p>
+      </div>
+    </div>
+
+    <form id="search-form" class="search-bar" autocomplete="off">
+      <input
+        id="search-input"
+        type="search"
+        placeholder="Search thoughts, decisions, sessions, or topics...  (press /)"
+        aria-label="Search memories"
+      />
+      <div class="mode-group" role="radiogroup" aria-label="Search mode">
+        <button type="button" class="mode-btn active" data-mode="hybrid">Hybrid</button>
+        <button type="button" class="mode-btn" data-mode="keyword">Keyword</button>
+        <button type="button" class="mode-btn" data-mode="semantic">Semantic</button>
+      </div>
+      <button type="submit" class="primary-btn">Search</button>
+      <button type="button" id="clear-search-btn" class="ghost-btn hidden">Clear</button>
+    </form>
+
+    <div class="topbar-meta">
+      <select id="workspace-select" aria-label="Filter by workspace">
+        <option value="">All Workspaces</option>
+      </select>
+      <div id="stats-pill" class="stats-pill">Loading...</div>
+    </div>
+  </header>
+
+  <nav class="subbar">
+    <div class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="graph">Graph</button>
+      <button class="tab-btn" data-tab="sessions">Sessions</button>
+      <button class="tab-btn" data-tab="decisions">Decisions</button>
+      <button class="tab-btn" data-tab="timeline">Timeline (log.md)</button>
+    </div>
+
+    <div class="type-filters" id="type-filters">
+      <label class="chip chip-session"><input type="checkbox" value="Session" checked /> Session</label>
+      <label class="chip chip-turn"><input type="checkbox" value="Turn" checked /> Turn</label>
+      <label class="chip chip-decision"><input type="checkbox" value="Decision" checked /> Decision</label>
+      <label class="chip chip-concept"><input type="checkbox" value="Concept" checked /> Concept</label>
+    </div>
+  </nav>
+
+  <main class="workspace-shell">
+    <!-- Left Search Results Drawer (visible when query is non-empty) -->
+    <aside id="results-panel" class="side-panel left-panel hidden">
+      <div class="panel-header">
+        <h2 id="results-title">Search Results</h2>
+        <button type="button" id="close-results-btn" class="icon-btn" title="Close">✕</button>
+      </div>
+      <div id="results-list" class="panel-scroll"></div>
+    </aside>
+
+    <!-- Primary Content Area -->
+    <section class="stage">
+      <!-- Graph View -->
+      <div id="view-graph" class="view active">
+        <canvas id="graph-canvas"></canvas>
+        <div class="graph-controls">
+          <button type="button" id="zoom-in-btn" class="icon-btn" title="Zoom in">+</button>
+          <button type="button" id="zoom-out-btn" class="icon-btn" title="Zoom out">−</button>
+          <button type="button" id="reset-view-btn" class="icon-btn" title="Fit graph">⟲</button>
+        </div>
+        <div class="graph-legend">
+          <span><i class="dot dot-session"></i>Session</span>
+          <span><i class="dot dot-turn"></i>Turn</span>
+          <span><i class="dot dot-decision"></i>Decision</span>
+          <span><i class="dot dot-concept"></i>Concept</span>
+        </div>
+        <div id="graph-empty" class="empty-state hidden">
+          <h3>No memories in this view yet</h3>
+          <p>Run <code>revelio log</code> or let your agent record its first turn, then refresh.</p>
+        </div>
+      </div>
+
+      <!-- Sessions View -->
+      <div id="view-sessions" class="view scrollable-view">
+        <div id="sessions-container" class="cards-stack"></div>
+      </div>
+
+      <!-- Decisions View -->
+      <div id="view-decisions" class="view scrollable-view">
+        <div class="view-toolbar">
+          <div class="segmented">
+            <button type="button" class="seg-btn active" data-dec-status="">All</button>
+            <button type="button" class="seg-btn" data-dec-status="active">Active</button>
+            <button type="button" class="seg-btn" data-dec-status="superseded">Superseded</button>
+          </div>
+        </div>
+        <div id="decisions-container" class="cards-grid"></div>
+      </div>
+
+      <!-- Timeline View -->
+      <div id="view-timeline" class="view scrollable-view">
+        <div id="timeline-container" class="timeline-card"></div>
+      </div>
+    </section>
+
+    <!-- Right Node Inspector Drawer -->
+    <aside id="inspector-panel" class="side-panel right-panel hidden">
+      <div class="panel-header">
+        <div class="inspector-title-wrap">
+          <span id="insp-badge" class="badge">Node</span>
+          <span id="insp-status" class="status-pill">active</span>
+        </div>
+        <div class="inspector-actions">
+          <button type="button" id="toggle-raw-btn" class="ghost-btn small">Raw OKF</button>
+          <button type="button" id="close-inspector-btn" class="icon-btn" title="Close">✕</button>
+        </div>
+      </div>
+      <div id="inspector-body" class="panel-scroll"></div>
+    </aside>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

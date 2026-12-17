@@ -1,0 +1,89 @@
+---
+name: revelio
+description: >-
+  Persistent local OKF v0.3 knowledge graph and vector/keyword memory for AI agents.
+  Use at the start of every task, while thinking to recall prior context and decisions,
+  and after completing each meaningful turn to store concise summaries, outcomes,
+  rationale ("why"), and decisions.
+---
+
+# Revelio — Agent Memory & Knowledge Graph Skill
+
+`revelio` is your local-first memory graph stored in **Open Knowledge Format (OKF v0.3)** and indexed with local vector + FTS5 hybrid search. Use it so you never lose context across turns, context compactions, or separate sessions—and so you don't need to hold raw chat history in your context window.
+
+---
+
+## Core Memory Loop (Required)
+
+### 1. Orient & Recall (Before / While Thinking)
+Whenever you begin a session, switch topics, revisit a file/module, or need prior rationale:
+
+```bash
+# Quick briefing for the current workspace (active decisions + recent turns)
+revelio context --compact
+
+# Hybrid semantic + keyword search with 1-hop graph context
+revelio recall "<topic, bug, decision, or question>" --compact --hops 1
+
+# Filter by Decisions only (great for checking architectural rules)
+revelio recall "<topic>" --type Decision --compact
+
+# Inspect a specific node and its incoming/outgoing graph links
+revelio show <node-id>
+```
+
+Use `--compact` or `--json` to keep retrieved context concise and token-efficient.
+
+### 2. Summarize & Log (After Each Meaningful Turn)
+After completing a user request, design discussion, debugging step, or code change, use **your own reasoning** to distill what happened and **why** that outcome came about, then store it via JSON stdin:
+
+```bash
+revelio log --stdin <<'EOF'
+{
+  "title": "Short descriptive title of this turn",
+  "user_intent": "What the user asked for or aimed to achieve",
+  "summary": "Concise summary of what was investigated or done",
+  "outcome": "Concrete result or state after this turn",
+  "why": "Key reasoning, constraints, or root cause behind this outcome",
+  "files": ["path/to/file1.py", "path/to/file2.py"],
+  "concepts": ["auth-flow", "sqlite-vec", "cli-ux"],
+  "tags": ["bugfix", "architecture"],
+  "decisions": [
+    {
+      "title": "Use local sqlite-vec + FTS5 hybrid search",
+      "rationale": "Zero API keys, sub-50ms local queries, works offline",
+      "alternatives": ["Cloud embeddings", "Keyword-only search"],
+      "outcome": "Adopted BAAI/bge-small-en-v1.5 with RRF fusion",
+      "supersedes": null,
+      "concepts": ["sqlite-vec", "vector-search"]
+    }
+  ]
+}
+EOF
+```
+
+- You do **not** need to pass `session_id` on every call—`revelio` automatically tracks the active session per workspace (or start a fresh one with `revelio start --title "..." --goal "..."`).
+- Omit `"decisions"` (or pass `[]`) when a turn had no durable decision.
+- When changing a previous decision, set `"supersedes": "<old-decision-id>"` so the graph marks the old decision `superseded` and records the evolution!
+
+### 3. Standalone Decisions
+If a major decision arises outside a full turn log:
+
+```bash
+revelio decide \
+  --title "Short decision title" \
+  --outcome "What was decided" \
+  --rationale "Why this option won" \
+  --alternative "Option B" \
+  --concept "topic-slug"
+```
+
+---
+
+## High-Signal Memory Best Practices
+
+1. **Always capture the _WHY_:** Future you (and the user) can read git diffs to see *what* changed, but only `revelio` remembers *why* a choice was made and what alternatives were rejected.
+2. **Use consistent kebab-case `concepts`:** Reusing concept names like `authentication`, `okf-format`, `deployment`, or `payment-api` links separate conversations into one cross-session graph.
+3. **Keep entries crisp:** 1–3 sentences per field. Do not paste full transcripts or raw file dumps.
+4. **Never store secrets:** Never write API keys, passwords, bearer tokens, or private credentials into `revelio`.
+5. **Leverage recall instead of bloating context:** When a conversation grows long, rely on `revelio recall` and `revelio context` to fetch exact historical facts on demand.
