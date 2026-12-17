@@ -85,7 +85,7 @@ flowchart LR
 By default, `make install` installs **globally only**—automatically detecting installed agents on your machine (**Factory Droid CLI**, **Claude Code**, **Antigravity / Gemini CLI**, **Codex CLI**, plus universal `~/.agents/skills/`)—so your project Git repositories stay completely untouched.
 
 ```bash
-git clone <your-repo-url> revelio
+git clone https://github.com/MahmoudHamdyY/revelio.git
 cd revelio
 
 # Preview which global agent skill/config files will be created or updated:
