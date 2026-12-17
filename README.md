@@ -1,11 +1,17 @@
-# Revelio
+<p align="center">
+  <img src="./docs/assets/banner.jpg" alt="Revelio — Local OKF v0.3 Knowledge Graph & Memory for AI Agents" width="100%" />
+</p>
 
-> **The Revealing Charm for AI Agent Memory.**  
-> Local-first **Open Knowledge Format (OKF v0.3)** knowledge graph, hybrid vector + FTS5 recall, automatic `SKILL.md` / `AGENTS.md` injection, and a localhost visual explorer.
+<p align="center">
+  <strong>The Revealing Charm for AI Agent Memory.</strong><br/>
+  Local-first <strong>Open Knowledge Format (OKF v0.3)</strong> knowledge graph, hybrid vector + FTS5 recall, automatic <code>SKILL.md</code> / <code>AGENTS.md</code> installer, and a localhost visual explorer.
+</p>
 
-[![Python 3.14+](https://img.shields.io/badge/python-3.14%2B-blue.svg)](https://www.python.org/)
-[![OKF v0.3](https://img.shields.io/badge/format-OKF%20v0.3-emerald.svg)](https://openknowledgeformat.com/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](./LICENSE)
+<p align="center">
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.14%2B-blue.svg" alt="Python 3.14+" /></a>
+  <a href="https://openknowledgeformat.com/"><img src="https://img.shields.io/badge/format-OKF%20v0.3-10b981.svg" alt="OKF v0.3" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-f59e0b.svg" alt="License: MIT" /></a>
+</p>
 
 ---
 
@@ -41,6 +47,30 @@ Long agent conversations waste context window budget (and degrade reasoning qual
 - **ANSI-free `--compact` mode with hard `--max-tokens` caps:** Both `revelio recall --compact --max-tokens 500` and `revelio context --compact --max-tokens 400` strip terminal formatting, clip verbose fields cleanly, and stop emitting items once the token budget is reached.
 - **Two-stage progressive drill-down:** Agents skim compact 3-line hits first and only run `revelio show <id>` on the 1–2 nodes where full detail actually matters.
 - **Fearless compaction & fresh chats:** Because every decision and rationale is indexed in `revelio`, you can `/compact` or open a fresh session anytime and the agent pulls exact prior context in a single ~400-token query.
+
+---
+
+## How It Works
+
+![Revelio External Working Memory Architecture](./docs/assets/architecture-flow.jpg)
+
+```mermaid
+flowchart LR
+    A["AI Agent\n(Antigravity · Claude · Codex)"]
+    R["revelio recall --compact\n(~300–500 tokens on demand)"]
+    L["revelio log --stdin\n(Summary + Outcome + Why + Decisions)"]
+    O[("~/.revelio/okf/\nOKF v0.3 Markdown Graph\nSource of Truth")]
+    S[("~/.revelio/index.sqlite\nsqlite-vec ONNX + FTS5 BM25\nRebuildable Index")]
+    W["revelio browse\nlocalhost:7383 Explorer"]
+
+    A -->|"1. Query before acting"| R --> S
+    S -->|"Top decisions + graph links"| A
+    A -->|"2. Offload after turn"| L --> O
+    L -->|"Embed locally & index"| S
+    O -.->|"revelio reindex"| S
+    S --> W
+    O --> W
+```
 
 ---
 
@@ -160,6 +190,8 @@ revelio context --compact
 revelio browse
 # Opens http://127.0.0.1:7383
 ```
+
+![Revelio Localhost Knowledge Graph Explorer](./docs/assets/explorer-preview.jpg)
 
 ---
 

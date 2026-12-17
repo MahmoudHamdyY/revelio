@@ -1,5 +1,7 @@
 # Revelio Architecture
 
+![Revelio External Working Memory Architecture](./assets/architecture-flow.jpg)
+
 This document describes Revelio's system architecture, data model, Open Knowledge Format (OKF v0.3) storage layer, hybrid vector + FTS5 search engine, automated agent installer, and localhost web explorer.
 
 ---
