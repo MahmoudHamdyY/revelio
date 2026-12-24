@@ -12,7 +12,9 @@ from typing import Annotated
 
 import typer
 import uvicorn
+from pydantic import BaseModel
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
@@ -26,7 +28,15 @@ from revelio.installer.agent_installer import (
     install_revelio,
     uninstall_revelio,
 )
-from revelio.models import DecisionInput, NodeType, TurnInput
+from revelio.models import (
+    AmendInput,
+    DecisionInput,
+    GraphNode,
+    NodeType,
+    SourceRef,
+    TurnInput,
+    unknown_input_keys,
+)
 from revelio.okf.store import OKFStore
 from revelio.web.server import create_web_app
 
@@ -67,6 +77,19 @@ def _clip(text: str, max_chars: int) -> str:
     if len(clean) <= max_chars:
         return clean
     return clean[: max_chars - 1].rstrip() + "…"
+
+
+def _sources_summary(node: GraphNode, shown: int, max_chars: int) -> str:
+    titles = [_clip(ref.title, max_chars) for ref in SourceRef.from_extra(node.extra)]
+    if not titles:
+        return ""
+    more = f" (+{len(titles) - shown})" if len(titles) > shown else ""
+    return "; ".join(titles[:shown]) + more
+
+
+def _warn_unknown_keys(model: type[BaseModel], payload: object) -> None:
+    for path in unknown_input_keys(model, payload):
+        typer.echo(f"Warning: ignoring unknown {model.__name__} key '{path}'", err=True)
 
 
 def _parse_node_types(types: list[str] | None) -> list[NodeType] | None:
@@ -149,6 +172,8 @@ def help_cmd(
         ("revelio start", "Start a named session and set it active for the current workspace"),
         ("revelio log", "Record a turn summary, outcome, why, concepts, and decisions (--stdin JSON or flags)"),
         ("revelio decide", "Record or supersede a standalone architectural/product decision"),
+        ("revelio amend <id>", "Add sources, tags, concepts, or a note to an existing node (--stdin JSON or flags)"),
+        ("revelio rename-session <id>", "Retitle a session and its turns' session links (--title)"),
         ("revelio recall <q>", "Hybrid vector + keyword search with graph neighborhood expansion"),
         ("revelio context", "Quick catch-up briefing of recent turns, active decisions, and concepts"),
         ("revelio show <id>", "Inspect any Session, Turn, Decision, or Concept + its graph links"),
@@ -343,6 +368,7 @@ def log_cmd(
         except Exception as exc:
             err_console.print(f"[red]Invalid TurnInput JSON:[/red] {exc}")
             raise typer.Exit(1) from exc
+        _warn_unknown_keys(TurnInput, payload)
     else:
         if not title:
             err_console.print("[red]Error:[/red] Provide --title or pass JSON via --stdin.")
@@ -440,6 +466,90 @@ def decide_cmd(
         console.print(f"[green]Recorded decision:[/green] [bold]{dec_node.id}[/bold] — {dec_node.title}")
 
 
+@app.command("amend")
+def amend_cmd(
+    node_id: Annotated[str, typer.Argument(help="ID of the node to amend.")],
+    stdin: Annotated[bool, typer.Option("--stdin", help="Read AmendInput JSON (sources, tags, concepts, note) from stdin.")] = False,
+    note: Annotated[str, typer.Option("--note", help="Note appended under '## Notes'.")] = "",
+    concept: Annotated[list[str] | None, typer.Option("--concept", "-c", help="Concept to link (repeatable).")] = None,
+    tag: Annotated[list[str] | None, typer.Option("--tag", help="Tag to add (repeatable).")] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Emit JSON output.")] = False,
+    home: Annotated[Path | None, typer.Option("--home", help="Override Revelio home directory.")] = None,
+) -> None:
+    """Add sources, tags, concepts, or a note to an existing node without rewriting it."""
+    _, store, db = _runtime(home)
+    amend_in = AmendInput()
+    if stdin:
+        raw_input = sys.stdin.read().strip()
+        if not raw_input:
+            err_console.print("[red]Error:[/red] --stdin specified, but stdin was empty.")
+            raise typer.Exit(1)
+        try:
+            payload = json.loads(raw_input)
+            amend_in = AmendInput.model_validate(payload)
+        except Exception as exc:
+            err_console.print(f"[red]Invalid AmendInput JSON:[/red] {exc}")
+            raise typer.Exit(1) from exc
+        _warn_unknown_keys(AmendInput, payload)
+    amend_in.concepts.extend(concept or [])
+    amend_in.tags.extend(tag or [])
+    if note:
+        amend_in.note = f"{amend_in.note}\n\n{note}".strip()
+
+    try:
+        changed = store.amend_node(node_id, amend_in)
+    except (KeyError, ValueError) as exc:
+        db.close()
+        err_console.print(f"[red]Error:[/red] {exc.args[0]}")
+        raise typer.Exit(1) from exc
+    db.upsert_nodes(changed)
+    db.close()
+
+    node = changed[0]
+    if as_json:
+        out = {
+            "node_id": node.id,
+            "sources": len(node.extra.get("sources") or []),
+            "indexed_nodes": [n.id for n in changed],
+            "file_path": str(store.root / node.file_path),
+        }
+        typer.echo(json.dumps(out, indent=2))
+    else:
+        console.print(f"[green]Amended[/green] [bold]{node.id}[/bold] ({len(changed)} OKF nodes indexed)")
+
+
+@app.command("rename-session")
+def rename_session_cmd(
+    session_id: Annotated[str, typer.Argument(help="Session ID to rename.")],
+    title: Annotated[str, typer.Option("--title", "-t", help="New session title.")],
+    as_json: Annotated[bool, typer.Option("--json", help="Emit JSON output.")] = False,
+    home: Annotated[Path | None, typer.Option("--home", help="Override Revelio home directory.")] = None,
+) -> None:
+    """Retitle a session and update the session link text in its turns."""
+    _, store, db = _runtime(home)
+    try:
+        changed = store.rename_session(session_id, title)
+    except (KeyError, ValueError) as exc:
+        db.close()
+        err_console.print(f"[red]Error:[/red] {exc.args[0]}")
+        raise typer.Exit(1) from exc
+    db.upsert_nodes(changed)
+    db.close()
+
+    if as_json:
+        typer.echo(
+            json.dumps(
+                {"session_id": session_id, "title": changed[0].title, "indexed_nodes": [n.id for n in changed]},
+                indent=2,
+            )
+        )
+    else:
+        console.print(
+            f"[green]Renamed session[/green] [bold]{session_id}[/bold] — {changed[0].title} "
+            f"({len(changed)} OKF nodes updated)"
+        )
+
+
 @app.command("recall")
 def recall_cmd(
     query: Annotated[str, typer.Argument(help="Topic, question, keyword, or decision to search for.")],
@@ -449,6 +559,7 @@ def recall_cmd(
     workspace: Annotated[str | None, typer.Option("--workspace", "-w", help="Filter by workspace substring.")] = None,
     status: Annotated[str | None, typer.Option("--status", help="Filter by status (e.g. active, superseded).")] = None,
     since: Annotated[str | None, typer.Option("--since", help="Filter nodes created on/after ISO date (YYYY-MM-DD).")] = None,
+    source: Annotated[str | None, typer.Option("--source", help="Only nodes citing this source id, tab_id, gid, node_id, or URL fragment.")] = None,
     limit: Annotated[int, typer.Option("--limit", "-n", help="Max results to return.")] = 8,
     hops: Annotated[int, typer.Option("--hops", help="Graph neighbor expansion depth (0 or 1).")] = 1,
     compact: Annotated[bool, typer.Option("--compact", help="Compact, ANSI-free, token-budgeted output designed for agent context.")] = False,
@@ -467,6 +578,7 @@ def recall_cmd(
         workspace=workspace,
         status=status,
         since=since,
+        source=source,
         limit=limit,
         hops=hops,
     )
@@ -494,6 +606,8 @@ def recall_cmd(
             why = n.extra.get("why") or n.extra.get("rationale")
             if why:
                 block_lines.append(f"   Why: {_clip(str(why), 180)}")
+            if sources := _sources_summary(n, shown=2, max_chars=60):
+                block_lines.append(f"   Sources: {sources}")
             if res.neighbors:
                 links_str = ", ".join(
                     f"{nb['relation']}->{nb['id']}({_clip(nb['title'], 28)})"
@@ -523,6 +637,8 @@ def recall_cmd(
         why = n.extra.get("why") or n.extra.get("rationale")
         if why:
             body_lines.append(f"[bold]Why:[/bold] {why}")
+        if sources := _sources_summary(n, shown=3, max_chars=80):
+            body_lines.append(f"[bold]Sources:[/bold] {escape(sources)}")
         if res.neighbors:
             nb_str = ", ".join(f"{nb['relation']}→{nb['title']} ({nb['id']})" for nb in res.neighbors[:5])
             body_lines.append(f"[dim]Graph links: {nb_str}[/dim]")

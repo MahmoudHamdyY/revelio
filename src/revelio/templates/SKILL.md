@@ -53,6 +53,9 @@ revelio log --stdin <<'EOF'
   "files": ["path/to/file1.py", "path/to/file2.py"],
   "concepts": ["auth-flow", "sqlite-vec", "cli-ux"],
   "tags": ["bugfix", "architecture"],
+  "sources": [
+    {"kind": "google_doc", "title": "Design doc / Overview", "id": "<doc-id>", "tab_id": "t.0", "url": "https://...", "note": "optional"}
+  ],
   "decisions": [
     {
       "title": "Use local sqlite-vec + FTS5 hybrid search",
@@ -69,6 +72,7 @@ EOF
 
 - You do **not** need to pass `session_id` on every call—`revelio` automatically tracks the active session per workspace (or start a fresh one with `revelio start --title "..." --goal "..."`).
 - Omit `"decisions"` (or pass `[]`) when a turn had no durable decision.
+- Add `"sources"` (turns and decisions) for docs, sheets, design files, or tickets you read. Each needs `kind` and `title`; `id`, `url`, `tab_id`, `gid`, `node_id`, and `note` are optional. They are stored in frontmatter and rendered as a `## Sources` section. Unknown JSON keys are ignored with a warning on stderr.
 - When changing a previous decision, set `"supersedes": "<old-decision-id>"` so the graph marks the old decision `superseded` and records the evolution!
 
 ### 3. Standalone Decisions
@@ -82,6 +86,22 @@ revelio decide \
   --alternative "Option B" \
   --concept "topic-slug"
 ```
+
+### 4. Amend an Existing Node
+Add sources, tags, concepts, or a note to a node you already logged instead of logging a duplicate turn. Sources are merged and deduplicated, and the `## Sources` section is rewritten in place:
+
+```bash
+revelio amend <node-id> --stdin <<'EOF'
+{
+  "sources": [{"kind": "google_sheet", "title": "Roadmap / Items", "id": "<sheet-id>", "gid": "403747798", "url": "https://..."}],
+  "concepts": ["roadmap"],
+  "tags": ["planning"],
+  "note": "Cross-checked against the roadmap sheet."
+}
+EOF
+```
+
+Retitle a session (and its turns' session links) with `revelio rename-session <session-id> --title "..."`. Find nodes that cite a source with `revelio recall "<topic>" --source <id|tab_id|gid|node_id|url-fragment> --compact`.
 
 ---
 

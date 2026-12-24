@@ -77,7 +77,7 @@ flowchart LR
 ## Quickstart
 
 ### Prerequisites
-- Python **3.14+** (automatically managed by `uv` via `.python-version`)
+- Python **3.14+** (`uv` selects an available Python 3.14 patch release via `.python-version`, downloading one if needed; your system Python is unchanged)
 - [`uv`](https://docs.astral.sh/uv/) and `make`
 
 ### Install in one command

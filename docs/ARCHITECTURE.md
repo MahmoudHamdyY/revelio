@@ -115,6 +115,7 @@ erDiagram
 ### OKF v0.3 Conformance Rules
 Every non-reserved Markdown file includes:
 - Valid YAML frontmatter with required `type`, plus `id`, `title`, `description`, `status`, `tags`, `workspace`, `generated: { by, at }`, `updated_at`, and structured `links: [{ relation, target }]`.
+- Optional `sources: [{ kind, title, id?, url?, tab_id?, gid?, node_id?, note? }]` on Turns and Decisions, mirrored in a `## Sources` body section before `## Links`. `revelio amend` merges new sources (deduplicated on `kind`, `id`, `tab_id`, `gid`, `node_id`, `url`), tags, concepts, and `## Notes` into an existing node.
 - Human-readable Markdown body containing standard relative links (`[Title](../decisions/dec-....md)`).
 - Reserved bundle files:
   - `okf/okf.yaml` — bundle manifest (`okf_version: "0.3"`).
@@ -134,7 +135,8 @@ Every non-reserved Markdown file includes:
    - Bidirectional adjacency queries (`source_id` / `target_id` indexes) for 1-hop / N-hop BFS expansion.
 2. **Full-Text Keyword Search (`nodes_fts`, SQLite FTS5)**:
    - Uses `porter unicode61` stemming across `title`, `description`, `body`, and `tags` with field-weighted BM25 ranking `(4.0, 2.5, 1.0, 2.0)`.
-   - Input queries are tokenized and prefix-quoted so punctuation (`sqlite-vec`, paths, questions) never triggers FTS5 syntax errors.
+   - Input queries are tokenized and quoted so punctuation (`sqlite-vec`, paths, questions) never triggers FTS5 syntax errors. Standalone words become prefix terms (`"auth"*`); punctuation-joined identifiers such as `1340:2652`, `t.hwjfe0r9e4pe`, `catalog/65`, or `DAF-4` become exact phrases (`"1340 2652"`) so they match the adjacent index tokens; single-character words are dropped. Terms are OR-ed.
+   - `recall --source <value>` keeps only nodes whose frontmatter `sources` cite that `id`/`tab_id`/`gid`/`node_id` or URL fragment.
 3. **Dense Vector Search (`nodes_vec`, `sqlite-vec` `vec0`)**:
    - Stores 384-dimensional L2-normalized float32 embeddings with cosine distance.
    - Default embedder: lazy-loaded `fastembed` (`BAAI/bge-small-en-v1.5`, ~67 MB one-time download, 100% local ONNX execution).
@@ -145,7 +147,7 @@ In default `hybrid` mode, semantic and keyword ranks are fused via RRF ($k = 60$
 
 $$\text{score}(d) = \frac{1}{60 + r_{\text{vec}}(d)} + \frac{1.2}{60 + r_{\text{fts}}(d)}$$
 
-Active `Decision` nodes receive a small `1.08×` boost so current architectural decisions surface reliably alongside matching turns.
+Active `Decision` nodes receive a small `1.08×` boost so current architectural decisions surface reliably alongside matching turns. Nodes whose frontmatter `sources` cite a queried identifier (`id`, `tab_id`, `gid`, or `node_id`) receive a `1.1×` boost, so the node that used a source outranks notes that only mention its ID.
 
 ---
 

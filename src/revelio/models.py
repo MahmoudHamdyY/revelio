@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, get_args
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 
 def utc_now_iso() -> str:
@@ -67,6 +67,74 @@ class GraphEdge(BaseModel):
     relation: str
 
 
+class SourceRef(BaseModel):
+    """External source (doc tab, sheet, design node, file) that a node was derived from."""
+
+    model_config = ConfigDict(coerce_numbers_to_str=True)
+
+    kind: str
+    title: str
+    id: str | None = None
+    url: str | None = None
+    tab_id: str | None = None
+    gid: str | None = None
+    node_id: str | None = None
+    note: str | None = None
+
+    @property
+    def key(self) -> tuple[str | None, ...]:
+        return (self.kind, self.id, self.tab_id, self.gid, self.node_id, self.url)
+
+    @classmethod
+    def from_extra(cls, extra: dict[str, Any]) -> list[SourceRef]:
+        """Parse `sources` from node frontmatter extras, skipping malformed entries."""
+        refs: list[SourceRef] = []
+        for item in extra.get("sources") or []:
+            try:
+                refs.append(cls.model_validate(item))
+            except ValidationError:
+                continue
+        return refs
+
+
+def merge_sources(*groups: list[SourceRef]) -> list[SourceRef]:
+    """Concatenate source lists, dropping later duplicates by `SourceRef.key`."""
+    merged: dict[tuple[str | None, ...], SourceRef] = {}
+    for group in groups:
+        for ref in group:
+            merged.setdefault(ref.key, ref)
+    return list(merged.values())
+
+
+def unknown_input_keys(model: type[BaseModel], data: Any, prefix: str = "") -> list[str]:
+    """Return dotted paths of keys in `data` that `model` (or its nested models) ignores."""
+    if not isinstance(data, dict):
+        return []
+    unknown: list[str] = []
+    for key, value in data.items():
+        path = f"{prefix}{key}"
+        field = model.model_fields.get(key)
+        if field is None:
+            unknown.append(path)
+            continue
+        nested = next(
+            (
+                a
+                for a in (field.annotation, *get_args(field.annotation))
+                if isinstance(a, type) and issubclass(a, BaseModel)
+            ),
+            None,
+        )
+        if nested is None:
+            continue
+        if isinstance(value, list):
+            for i, item in enumerate(value):
+                unknown.extend(unknown_input_keys(nested, item, f"{path}[{i}]."))
+        else:
+            unknown.extend(unknown_input_keys(nested, value, f"{path}."))
+    return unknown
+
+
 class DecisionInput(BaseModel):
     """Input schema for creating a Decision node (standalone or inside a Turn)."""
 
@@ -78,6 +146,7 @@ class DecisionInput(BaseModel):
     supersedes: str | None = None
     concepts: list[str] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
+    sources: list[SourceRef] = Field(default_factory=list)
 
 
 class TurnInput(BaseModel):
@@ -98,6 +167,16 @@ class TurnInput(BaseModel):
     parent_turn_id: str | None = None
     caused_by: list[str] = Field(default_factory=list)
     decisions: list[DecisionInput] = Field(default_factory=list)
+    sources: list[SourceRef] = Field(default_factory=list)
+
+
+class AmendInput(BaseModel):
+    """Additive changes applied to an existing node via `revelio amend`."""
+
+    sources: list[SourceRef] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list)
+    concepts: list[str] = Field(default_factory=list)
+    note: str = ""
 
 
 class SearchResult(BaseModel):

@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 
 UV ?= uv
-PYTHON ?= 3.14.6
+PYTHON ?= 3.14
 SCAN_DIRS ?=
 AGENTS ?=
 PORT ?= 7383

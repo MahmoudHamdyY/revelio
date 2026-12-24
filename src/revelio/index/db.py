@@ -14,22 +14,45 @@ import sqlite_vec
 
 from revelio.config import DEFAULT_EMBEDDING_DIM
 from revelio.index.embedder import Embedder
-from revelio.models import GraphEdge, GraphNode, LinkRef, NodeType, SearchResult
+from revelio.models import GraphEdge, GraphNode, LinkRef, NodeType, SearchResult, SourceRef
 from revelio.okf.store import OKFStore
 
 _FTS_TOKEN_RE = re.compile(r"[a-zA-Z0-9_]+")
 _RRF_K = 60.0
+_SOURCE_CITATION_BOOST = 1.1
+_ID_EDGE_PUNCT = ".,;!?()[]{}<>\"'`"
 
 
 def _sanitize_fts_query(query: str) -> str:
-    """Turn arbitrary user input into a safe FTS5 MATCH expression."""
-    tokens = _FTS_TOKEN_RE.findall(query.strip())
-    if not tokens:
-        return ""
-    # Use OR across prefix-quoted tokens so multi-word natural queries recall smoothly
-    # while BM25 naturally ranks documents matching more tokens highest.
-    parts = [f'"{tok}"*' for tok in tokens[:16]]
-    return " OR ".join(parts)
+    """Turn arbitrary user input into a safe FTS5 MATCH expression.
+
+    Punctuation-joined tokens (`1340:2652`, `catalog/65`, `DAF-4`) stay together as an exact
+    phrase so identifiers match adjacent index tokens instead of scattering into broad OR terms.
+    """
+    parts: list[str] = []
+    for chunk in query.split():
+        tokens = _FTS_TOKEN_RE.findall(chunk)
+        if len(tokens) > 1:
+            parts.append(f'"{" ".join(tokens)}"')
+        elif tokens and len(tokens[0]) > 1:
+            parts.append(f'"{tokens[0]}"*')
+    # OR keeps multi-word natural queries recalling smoothly while BM25 ranks
+    # documents matching more terms highest.
+    return " OR ".join(parts[:16])
+
+
+def _has_source(extra_json: str, source: str) -> bool:
+    for ref in SourceRef.from_extra(json.loads(extra_json or "{}")):
+        if source in (ref.id, ref.tab_id, ref.gid, ref.node_id) or (ref.url and source in ref.url):
+            return True
+    return False
+
+
+def _cites_identifier(extra_json: str, identifiers: set[str]) -> bool:
+    return any(
+        identifiers & {ref.id, ref.tab_id, ref.gid, ref.node_id}
+        for ref in SourceRef.from_extra(json.loads(extra_json or "{}"))
+    )
 
 
 def _node_embedding_text(node: GraphNode) -> str:
@@ -433,6 +456,7 @@ class GraphIndexDB:
         workspace: str | None = None,
         status: str | None = None,
         since: str | None = None,
+        source: str | None = None,
     ) -> bool:
         if node_types and row["type"] not in {t.value for t in node_types}:
             return False
@@ -443,6 +467,8 @@ class GraphIndexDB:
         if status and row["status"] != status:
             return False
         if since and (row["created_at"] or "") < since:
+            return False
+        if source and not _has_source(row["extra_json"], source):
             return False
         return True
 
@@ -456,6 +482,7 @@ class GraphIndexDB:
         workspace: str | None = None,
         status: str | None = None,
         since: str | None = None,
+        source: str | None = None,
         limit: int = 10,
         hops: int = 1,
     ) -> list[SearchResult]:
@@ -465,10 +492,12 @@ class GraphIndexDB:
         if total_nodes == 0:
             return []
 
-        fetch_k = min(max(limit * 6, 40), total_nodes)
+        # Source filtering happens after retrieval, so widen retrieval to every node.
+        fetch_k = total_nodes if source else min(max(limit * 6, 40), total_nodes)
         vec_ranks: dict[int, int] = {}
         fts_ranks: dict[int, int] = {}
         fts_snippets: dict[int, str] = {}
+        identifiers = {chunk.strip(_ID_EDGE_PUNCT) for chunk in query.split()} - {""}
 
         if mode in {"hybrid", "semantic"} and query.strip():
             q_vec = self.embedder.embed_one(query)
@@ -528,6 +557,7 @@ class GraphIndexDB:
                 workspace=workspace,
                 status=status,
                 since=since,
+                source=source,
             ):
                 continue
             rid = int(row["row_id"])
@@ -544,6 +574,10 @@ class GraphIndexDB:
                     score += 1.0 / (_RRF_K + v_rank)
                 if f_rank is not None:
                     score += 1.2 / (_RRF_K + f_rank)
+
+            # Citing the queried identifier as a source beats merely mentioning it in text.
+            if identifiers and _cites_identifier(row["extra_json"], identifiers):
+                score *= _SOURCE_CITATION_BOOST
 
             # Slight recency/active decision boost so active decisions surface cleanly
             if row["type"] == NodeType.DECISION.value and row["status"] == "active":

@@ -12,13 +12,16 @@ from typing import Any
 import yaml
 
 from revelio.models import (
+    AmendInput,
     DecisionInput,
     EdgeRelation,
     GraphNode,
     LinkRef,
     NodeType,
+    SourceRef,
     TurnInput,
     ValidationIssue,
+    merge_sources,
     utc_now_iso,
 )
 
@@ -84,6 +87,71 @@ def render_okf_markdown(frontmatter: dict[str, Any], body: str) -> str:
     fm_yaml = yaml.safe_dump(frontmatter, sort_keys=False, allow_unicode=True).strip()
     clean_body = body.strip()
     return f"---\n{fm_yaml}\n---\n\n{clean_body}\n"
+
+
+def source_lines(sources: list[SourceRef]) -> list[str]:
+    """Render `## Sources` bullet lines for a node body."""
+    lines: list[str] = []
+    for ref in sources:
+        ids = ", ".join(
+            f"{name}: `{value}`"
+            for name in ("id", "tab_id", "gid", "node_id")
+            if (value := getattr(ref, name))
+        )
+        line = f"- **{ref.title}** ({f'{ref.kind}; {ids}' if ids else ref.kind})"
+        if ref.url:
+            line += f": {ref.url}"
+        if ref.note:
+            line += f" — {ref.note}"
+        lines.append(line)
+    return lines
+
+
+def sources_extra(sources: list[SourceRef]) -> list[dict[str, str]]:
+    return [ref.model_dump(exclude_none=True) for ref in sources]
+
+
+def _section_bounds(lines: list[str], heading: str) -> tuple[int, int] | None:
+    if heading not in lines:
+        return None
+    start = lines.index(heading)
+    end = next(
+        (i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")),
+        len(lines),
+    )
+    return start, end
+
+
+def section_lines(body: str, heading: str) -> list[str]:
+    """Return the content lines under a `## ` heading, without surrounding blank lines."""
+    lines = body.split("\n")
+    bounds = _section_bounds(lines, heading)
+    if not bounds:
+        return []
+    content = lines[bounds[0] + 1 : bounds[1]]
+    while content and not content[0].strip():
+        content.pop(0)
+    while content and not content[-1].strip():
+        content.pop()
+    return content
+
+
+def replace_section(
+    body: str, heading: str, content: list[str], before: tuple[str, ...] = ()
+) -> str:
+    """Replace a `## ` section in place, or insert it before the first `before` heading (else append)."""
+    lines = body.rstrip("\n").split("\n")
+    block = [heading, "", *content, ""]
+    bounds = _section_bounds(lines, heading)
+    if bounds:
+        start, end = bounds
+    else:
+        start = next((i for i, line in enumerate(lines) if line in before), len(lines))
+        end = start
+        if start == len(lines) and lines[-1].strip():
+            block.insert(0, "")
+    lines[start:end] = block
+    return "\n".join(lines).strip()
 
 
 class OKFStore:
@@ -439,6 +507,8 @@ class OKFStore:
             for alt in decision.alternatives:
                 body_parts.append(f"- {alt}")
             body_parts.append("")
+        if decision.sources:
+            body_parts.extend(["## Sources", "", *source_lines(decision.sources), ""])
         if md_links:
             body_parts.append("## Links")
             body_parts.append("")
@@ -464,6 +534,7 @@ class OKFStore:
                 "outcome": decision.outcome,
                 "supersedes": decision.supersedes,
                 "source_turn_id": source_turn_id,
+                "sources": sources_extra(decision.sources),
             },
             created_at=now,
             updated_at=now,
@@ -580,6 +651,8 @@ class OKFStore:
             for f in turn_input.files:
                 body_parts.append(f"- `{f}`")
             body_parts.append("")
+        if turn_input.sources:
+            body_parts.extend(["## Sources", "", *source_lines(turn_input.sources), ""])
         if md_links:
             body_parts.append("## Links")
             body_parts.append("")
@@ -604,6 +677,7 @@ class OKFStore:
                 "outcome": turn_input.outcome,
                 "why": turn_input.why,
                 "files": turn_input.files,
+                "sources": sources_extra(turn_input.sources),
             },
             created_at=now,
             updated_at=now,
@@ -625,6 +699,94 @@ class OKFStore:
         for n in changed_nodes:
             dedup[n.id] = n
         return list(dedup.values())
+
+    def amend_node(self, node_id: str, amend: AmendInput) -> list[GraphNode]:
+        """Merge sources, tags, concepts, and a note into an existing node.
+
+        Returns the amended node first, followed by any upserted concepts.
+        """
+        node = self.read_node(node_id)
+        if not node:
+            raise KeyError(f"No node with id '{node_id}' in {self.root}")
+        note = amend.note.strip()
+        concepts = [c.strip() for c in amend.concepts if c.strip()]
+        if not (amend.sources or amend.tags or concepts or note):
+            raise ValueError("Nothing to amend: provide sources, tags, concepts, or note.")
+
+        path = self.path_for_node(node.type, node.id)
+        body = node.body
+        changed: list[GraphNode] = []
+
+        if note:
+            notes = section_lines(body, "## Notes")
+            body = replace_section(
+                body,
+                "## Notes",
+                [*notes, "", note] if notes else [note],
+                before=("## Sources", "## Links"),
+            )
+
+        if amend.sources:
+            sources = merge_sources(SourceRef.from_extra(node.extra), amend.sources)
+            node.extra["sources"] = sources_extra(sources)
+            body = replace_section(body, "## Sources", source_lines(sources), before=("## Links",))
+
+        if concepts:
+            link_lines = section_lines(body, "## Links")
+            for name in concepts:
+                c_node = self.upsert_concept(name, workspace=node.workspace, agent=node.agent)
+                changed.append(c_node)
+                node.links.append(LinkRef(relation=EdgeRelation.RELATES_TO.value, target=c_node.id))
+                c_path = self.path_for_node(NodeType.CONCEPT, c_node.id)
+                line = f"- Concept: [{c_node.title}]({self.relative_link(path, c_path)})"
+                if line not in link_lines:
+                    link_lines.append(line)
+            body = replace_section(body, "## Links", link_lines)
+
+        node.tags = list(dict.fromkeys([*node.tags, *(t for t in amend.tags if t.strip())]))
+        node.body = body
+        node.updated_at = utc_now_iso()
+        saved = self.write_node(node)
+        self.append_log(f"Amended [{saved.title}]({saved.file_path}) (`{saved.id}`)")
+        self.refresh_index()
+        return [saved, *changed]
+
+    def rename_session(self, session_id: str, title: str) -> list[GraphNode]:
+        """Retitle a Session and the `- Session:` link text in its member nodes.
+
+        Returns the session first, followed by every member node whose body changed.
+        """
+        session = self.read_node(session_id)
+        if not session or session.type != NodeType.SESSION:
+            raise KeyError(f"No session with id '{session_id}' in {self.root}")
+        new_title = title.strip()
+        if not new_title:
+            raise ValueError("Session title must not be empty.")
+
+        old_title = session.title
+        lines = session.body.split("\n")
+        if lines and lines[0].startswith("# "):
+            lines[0] = f"# {new_title}"
+        else:
+            lines[:0] = [f"# {new_title}", ""]
+        session.title = new_title
+        session.body = "\n".join(lines)
+        session.updated_at = utc_now_iso()
+        changed = [self.write_node(session)]
+
+        old_link, new_link = f"- Session: [{old_title}](", f"- Session: [{new_title}]("
+        for member in self.iter_all_nodes():
+            if member.session_id != session_id or member.id == session_id:
+                continue
+            if old_link in member.body:
+                member.body = member.body.replace(old_link, new_link)
+                changed.append(self.write_node(member))
+
+        self.append_log(
+            f"Renamed session [{new_title}]({changed[0].file_path}) (`{session_id}`) from '{old_title}'"
+        )
+        self.refresh_index()
+        return changed
 
     def append_log(self, entry: str) -> None:
         """Append a dated entry to OKF log.md grouped under ## YYYY-MM-DD."""
