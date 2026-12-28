@@ -174,3 +174,68 @@ def test_web_explorer_api_and_static_ui(tmp_path: Path, monkeypatch) -> None:
     assert client.get("/api/sessions").status_code == 200
     assert client.get("/api/decisions").status_code == 200
     assert client.get("/api/log").status_code == 200
+
+
+def test_read_only_commands_work_without_write_permissions(tmp_path: Path, monkeypatch) -> None:
+    """Read-only commands must never mkdir or write to SQLite when ~/.revelio is read-only."""
+    monkeypatch.setenv("REVELIO_EMBEDDER", "hash")
+
+    # 1. Uninitialized non-existent home should succeed cleanly without creating directories
+    missing_home = tmp_path / "does-not-exist"
+    for cmd in (
+        ["context", "--compact", "--home", str(missing_home)],
+        ["recall", "anything", "--compact", "--home", str(missing_home)],
+        ["sessions", "--home", str(missing_home)],
+        ["decisions", "--home", str(missing_home)],
+        ["status", "--home", str(missing_home)],
+    ):
+        res = runner.invoke(app, cmd)
+        assert res.exit_code == 0, f"{cmd} failed: {res.stdout}"
+    assert not missing_home.exists()
+
+    # 2. Populated home locked strictly read-only (0555 dirs / 0444 files)
+    home = tmp_path / "locked-revelio"
+    res = runner.invoke(
+        app,
+        [
+            "log",
+            "--title",
+            "Research nozzle clearances",
+            "--summary",
+            "Documented 0.2mm sliding clearance for 0.4mm nozzle.",
+            "--why",
+            "Prevents fused moving parts on Bambu P2S.",
+            "--workspace",
+            str(tmp_path),
+            "--home",
+            str(home),
+            "--json",
+        ],
+    )
+    assert res.exit_code == 0
+    turn_id = json.loads(res.stdout)["turn_id"]
+
+    # Lock every file and directory read-only
+    all_paths = sorted(home.rglob("*"), key=lambda p: len(p.parts), reverse=True)
+    for p in all_paths:
+        p.chmod(0o555 if p.is_dir() else 0o444)
+    home.chmod(0o555)
+
+    try:
+        for cmd in (
+            ["context", "--workspace", str(tmp_path), "--compact", "--home", str(home)],
+            ["recall", "nozzle clearance", "--compact", "--home", str(home)],
+            ["show", turn_id, "--home", str(home)],
+            ["sessions", "--home", str(home)],
+            ["decisions", "--home", str(home)],
+            ["graph", turn_id, "--home", str(home)],
+            ["status", "--home", str(home)],
+        ):
+            r = runner.invoke(app, cmd)
+            assert r.exit_code == 0, f"{cmd} failed under read-only home: {r.stdout}"
+    finally:
+        # Restore permissions so pytest tmp_path cleanup succeeds
+        home.chmod(0o755)
+        for p in sorted(home.rglob("*"), key=lambda p: len(p.parts)):
+            p.chmod(0o755 if p.is_dir() else 0o644)
+

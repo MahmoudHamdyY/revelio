@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -37,10 +38,20 @@ def create_web_app(config: RevelioConfig) -> FastAPI:
     """Create the FastAPI application bound to the given RevelioConfig."""
     app = FastAPI(title="Revelio Explorer", version="0.1.0")
     store = OKFStore(config.okf_dir)
-    store.ensure_initialized()
+    if not config.okf_dir.is_dir():
+        store.ensure_initialized()
     embedder = create_embedder(model_name=config.embedding_model, dim=config.embedding_dim)
-    db = GraphIndexDB(config.db_path, embedder=embedder, embedding_dim=config.embedding_dim)
-    db.connect()
+    try:
+        db = GraphIndexDB(config.db_path, embedder=embedder, embedding_dim=config.embedding_dim)
+        db.connect()
+    except (OSError, sqlite3.OperationalError):
+        db = GraphIndexDB(
+            config.db_path,
+            embedder=embedder,
+            embedding_dim=config.embedding_dim,
+            read_only=True,
+        )
+        db.connect()
 
     if STATIC_DIR.exists():
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

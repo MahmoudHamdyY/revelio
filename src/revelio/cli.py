@@ -51,12 +51,22 @@ console = Console()
 err_console = Console(stderr=True)
 
 
-def _runtime(home: Path | None = None) -> tuple[RevelioConfig, OKFStore, GraphIndexDB]:
+def _runtime(
+    home: Path | None = None,
+    *,
+    read_only: bool = False,
+) -> tuple[RevelioConfig, OKFStore, GraphIndexDB]:
     cfg = load_config(home)
     store = OKFStore(cfg.okf_dir)
-    store.ensure_initialized()
+    if not read_only:
+        store.ensure_initialized()
     embedder = create_embedder(model_name=cfg.embedding_model, dim=cfg.embedding_dim)
-    db = GraphIndexDB(cfg.db_path, embedder=embedder, embedding_dim=cfg.embedding_dim)
+    db = GraphIndexDB(
+        cfg.db_path,
+        embedder=embedder,
+        embedding_dim=cfg.embedding_dim,
+        read_only=read_only,
+    )
     db.connect()
     return cfg, store, db
 
@@ -568,7 +578,7 @@ def recall_cmd(
     home: Annotated[Path | None, typer.Option("--home", help="Override Revelio home directory.")] = None,
 ) -> None:
     """Search memory across all sessions using hybrid vector + FTS5 recall and graph context."""
-    _, _, db = _runtime(home)
+    _, _, db = _runtime(home, read_only=True)
     parsed_types = _parse_node_types(node_type)
     results = db.search(
         query,
@@ -656,7 +666,7 @@ def context_cmd(
     home: Annotated[Path | None, typer.Option("--home", help="Override Revelio home directory.")] = None,
 ) -> None:
     """Print a concise briefing of active decisions, recent turns, and key concepts."""
-    cfg, _, db = _runtime(home)
+    cfg, _, db = _runtime(home, read_only=True)
     ws = _resolve_workspace(workspace) if workspace is not None else str(Path.cwd().resolve())
     active_session = session or cfg.get_active_session(ws)
 
@@ -757,7 +767,7 @@ def show_cmd(
     home: Annotated[Path | None, typer.Option("--home", help="Override Revelio home directory.")] = None,
 ) -> None:
     """Display full details and incoming/outgoing graph links for a single node."""
-    _, store, db = _runtime(home)
+    _, store, db = _runtime(home, read_only=True)
     node = db.get_node(node_id)
     if not node:
         db.close()
@@ -805,7 +815,7 @@ def sessions_cmd(
     home: Annotated[Path | None, typer.Option("--home", help="Override Revelio home directory.")] = None,
 ) -> None:
     """List recorded conversation sessions."""
-    _, _, db = _runtime(home)
+    _, _, db = _runtime(home, read_only=True)
     sessions = db.list_nodes(node_type=NodeType.SESSION, workspace=workspace, limit=limit)
     db.close()
 
@@ -832,7 +842,7 @@ def decisions_cmd(
     home: Annotated[Path | None, typer.Option("--home", help="Override Revelio home directory.")] = None,
 ) -> None:
     """List recorded decisions and their rationale."""
-    _, _, db = _runtime(home)
+    _, _, db = _runtime(home, read_only=True)
     decisions = db.list_nodes(
         node_type=NodeType.DECISION,
         status=status,
@@ -871,7 +881,7 @@ def graph_cmd(
     home: Annotated[Path | None, typer.Option("--home", help="Override Revelio home directory.")] = None,
 ) -> None:
     """Inspect or export the knowledge graph as a table, Mermaid flowchart, or JSON."""
-    _, _, db = _runtime(home)
+    _, _, db = _runtime(home, read_only=True)
     if node_id:
         nodes, edges = db.get_neighborhood([node_id], hops=hops)
         graph_data = {
@@ -957,7 +967,7 @@ def status_cmd(
     home: Annotated[Path | None, typer.Option("--home", help="Override Revelio home directory.")] = None,
 ) -> None:
     """Show OKF bundle statistics, vector DB embedder info, and managed agent targets."""
-    cfg, store, db = _runtime(home)
+    cfg, store, db = _runtime(home, read_only=True)
     stats = db.get_stats()
     db.close()
 

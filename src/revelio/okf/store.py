@@ -174,9 +174,12 @@ class OKFStore:
 
     def ensure_initialized(self) -> None:
         """Create the OKF v0.3 directory layout and reserved files if missing."""
-        self.root.mkdir(parents=True, exist_ok=True)
+        if not self.root.is_dir():
+            self.root.mkdir(parents=True, exist_ok=True)
         for subdir in TYPE_TO_DIR.values():
-            (self.root / subdir).mkdir(parents=True, exist_ok=True)
+            sub_path = self.root / subdir
+            if not sub_path.is_dir():
+                sub_path.mkdir(parents=True, exist_ok=True)
 
         if not self.manifest_path.exists():
             manifest = {

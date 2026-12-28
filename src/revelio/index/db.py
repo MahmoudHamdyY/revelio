@@ -78,19 +78,66 @@ class GraphIndexDB:
         db_path: Path,
         embedder: Embedder,
         embedding_dim: int = DEFAULT_EMBEDDING_DIM,
+        read_only: bool = False,
     ) -> None:
         self.db_path = db_path.resolve()
         self.embedder = embedder
         self.embedding_dim = embedding_dim
+        self.read_only = read_only
         self._conn: sqlite3.Connection | None = None
+
+    def _open_readonly(self) -> sqlite3.Connection:
+        if not self.db_path.exists():
+            conn = sqlite3.connect(":memory:", check_same_thread=False)
+            conn.row_factory = sqlite3.Row
+            conn.enable_load_extension(True)
+            sqlite_vec.load(conn)
+            conn.enable_load_extension(False)
+            self._conn = conn
+            self._init_schema()
+            return conn
+
+        wal_path = self.db_path.with_name(self.db_path.name + "-wal")
+        uris = (
+            [
+                f"file:{self.db_path.as_posix()}?mode=ro",
+                f"file:{self.db_path.as_posix()}?mode=ro&immutable=1",
+            ]
+            if wal_path.exists()
+            else [f"file:{self.db_path.as_posix()}?mode=ro&immutable=1"]
+        )
+        last_err: Exception | None = None
+        for uri in uris:
+            conn: sqlite3.Connection | None = None
+            try:
+                conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
+                conn.row_factory = sqlite3.Row
+                conn.enable_load_extension(True)
+                sqlite_vec.load(conn)
+                conn.enable_load_extension(False)
+                # Probe readability immediately so WAL/shm sandbox denials fall back cleanly.
+                conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone()
+                self._conn = conn
+                return conn
+            except sqlite3.OperationalError as exc:
+                last_err = exc
+                if conn is not None:
+                    conn.close()
+        assert last_err is not None
+        raise last_err
 
     def connect(self) -> sqlite3.Connection:
         if self._conn is not None:
             return self._conn
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        if self.read_only:
+            return self._open_readonly()
+        if not self.db_path.parent.is_dir():
+            self.db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL;")
+        # DELETE journal mode keeps index.sqlite self-contained without lingering -wal/-shm
+        # files, allowing sandboxed read-only queries to read the latest state with zero writes.
+        conn.execute("PRAGMA journal_mode=DELETE;")
         conn.execute("PRAGMA foreign_keys=OFF;")
         conn.enable_load_extension(True)
         sqlite_vec.load(conn)

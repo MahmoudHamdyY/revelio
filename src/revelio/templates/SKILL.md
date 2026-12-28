@@ -39,8 +39,8 @@ revelio show <node-id>
 
 **Always pass `--compact` (with `--max-tokens`) when recalling** so output stays ANSI-free, concise, and strictly within a tiny token budget. Only call `revelio show <id>` on the 1–2 specific nodes you truly need in full.
 
-### 2. Summarize & Log (After Each Meaningful Turn)
-After completing a user request, design discussion, debugging step, or code change, use **your own reasoning** to distill what happened and **why** that outcome came about, then store it via JSON stdin:
+### 2. Summarize & Log (After Each Meaningful Turn — Including Read-Only / Research Sessions)
+After completing a user request, **discovery/research investigation**, design discussion, debugging step, or code change, use **your own reasoning** to distill what happened and **why** that outcome came about, then store it via JSON stdin:
 
 ```bash
 revelio log --stdin <<'EOF'
@@ -112,3 +112,4 @@ Retitle a session (and its turns' session links) with `revelio rename-session <s
 3. **Keep entries crisp:** 1–3 sentences per field. Do not paste full transcripts or raw file dumps.
 4. **Never store secrets:** Never write API keys, passwords, bearer tokens, or private credentials into `revelio`.
 5. **Offload early so context stays small:** Log completed milestones promptly so neither you nor the user need to keep long chat transcripts in context—you can safely compact or start a fresh chat and retrieve exact history on demand via `revelio recall` / `revelio context`.
+6. **Never skip logging in read-only or sandboxed sessions:** Discovery, exploration, planning, and research conversations are some of the highest-value memories to preserve. Read commands (`revelio context`, `revelio recall`, `revelio show`) work strictly read-only without writing to `~/.revelio`. When calling write commands (`revelio log`, `revelio amend`, `revelio decide`) from a sandboxed or read-only terminal that restricts writes outside the active workspace, **explicitly request permission** to run the `revelio` command (e.g., asking for unsandboxed approval for `~/.revelio`) instead of silently abandoning memory logging.
