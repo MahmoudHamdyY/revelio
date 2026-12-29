@@ -784,7 +784,8 @@
     }
   });
 
-  window.addEventListener("resize", resizeCanvas);
+  // Side panels resize the stage without resizing the window, so track the canvas itself.
+  new ResizeObserver(resizeCanvas).observe(els.canvas);
 
   // Boot
   resizeCanvas();
